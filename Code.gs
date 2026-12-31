@@ -1,0 +1,582 @@
+/**
+ * Adedonha — Jogo da Família (backend do modo online)
+ * ---------------------------------------------------
+ * Sincroniza os dois celulares por polling, no mesmo padrão já usado
+ * no Controle de Chegada da SECOSE: planilha Google privada + Apps Script.
+ *
+ * Como ligar (uma vez só):
+ *   1. Crie uma planilha Google privada (ex.: "Adedonha — salas online").
+ *   2. Nela, abra Extensões > Apps Script, apague o conteúdo e cole
+ *      este arquivo inteiro. (Alternativa: script avulso e preencher
+ *      SPREADSHEET_ID abaixo com o ID da planilha.)
+ *   3. Implantar > Nova implantação > App da Web:
+ *        Executar como: Eu
+ *        Quem pode acessar: Qualquer pessoa
+ *      Autorize o acesso à planilha quando o Google pedir.
+ *   4. Copie a URL terminada em /exec e cole em SYNC_URL no HTML
+ *      publicado do jogo. Pronto: criar/entrar na sala destrava.
+ *
+ * A aba "Salas" guarda uma linha por sala: código, JSON da partida e
+ * data da última atualização. Salas paradas há mais de 7 dias são
+ * apagadas quando uma sala nova é criada.
+ *
+ * Contrato (o mesmo comentado no HTML do jogo):
+ *   POST {action:"create", name, settings}      -> {ok, code, playerId, state}
+ *   POST {action:"join", code, name}            -> {ok, playerId, state}
+ *   GET  ?action=state&code=XXXX&playerId=ID    -> {ok, state}
+ *   POST {action:"start", code, playerId}       (só o anfitrião)
+ *   POST {action:"submit", code, playerId, answers, stop}
+ *   POST {action:"veto", code, playerId, themeIdx, targetId, invalid}
+ *   POST {action:"next", code, playerId}        (só o anfitrião)
+ *   GET  (sem action)                           -> ping {ok, app, versao}
+ *
+ * Regras espelhadas do modo local:
+ *   - resposta única válida = 10, repetida = 5, em branco ou letra
+ *     errada (ou vetada) = 0;
+ *   - bônus STOP +5 para quem apertou STOP com todos os temas
+ *     preenchidos e ainda dentro do tempo (só o primeiro STOP);
+ *   - maxPossible soma (temas x 10 + 5) a cada rodada iniciada;
+ *   - respostas e bônus só aparecem no state em reveal/final.
+ */
+
+var SPREADSHEET_ID = ''; // vazio = planilha à qual o script está ligado
+var SHEET_NAME = 'Salas';
+var HEADERS = ['code', 'json', 'updated_at'];
+var APP_NAME = 'adedonha-jogo-da-familia';
+var APP_VERSION = 1;
+
+var CLOSING_MS = 8000;      // janela curta após o STOP para o outro enviar
+var SUBMIT_GRACE_MS = 10000; // tolerância após o deadline p/ envio chegar
+var ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+var MAX_PLAYERS = 2;
+
+var PAPER_THEMES = ['Nome', 'Objeto', 'Animal', 'Comida', 'CEP',
+  'Minha sogra é', 'FSD', 'Cor', 'Parte do corpo humano'];
+var EASY_LETTERS = 'ABCDEFGHIJLMNOPQRSTUV'.split('');
+var ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+var CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/* ---------------- utilidades ---------------- */
+
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+function ok_(extra) {
+  var r = { ok: true };
+  if (extra) for (var k in extra) r[k] = extra[k];
+  return out_(r);
+}
+function err_(msg) { return out_({ ok: false, error: msg }); }
+
+function clean_(s, max) {
+  return String(s == null ? '' : s)
+    .replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 160);
+}
+function clampInt_(v, min, max, fallback) {
+  var n = parseInt(v, 10);
+  if (isNaN(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+function normalize_(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/\s+/g, ' ');
+}
+function startsWithLetter_(value, letter) {
+  var n = normalize_(value);
+  return n.length > 0 && n.charAt(0).toUpperCase() === letter;
+}
+function cleanThemeList_(list, maxItems) {
+  var seen = {}, out = [];
+  if (!list || typeof list.length !== 'number') return out;
+  for (var i = 0; i < list.length && out.length < (maxItems || 30); i++) {
+    var t = clean_(list[i], 60);
+    var key = normalize_(t);
+    if (t && !seen[key]) { seen[key] = true; out.push(t); }
+  }
+  return out;
+}
+function shufflePick_(pool, count) {
+  var bag = pool.slice(), picked = [];
+  while (picked.length < count && bag.length) {
+    picked.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
+  }
+  return picked;
+}
+
+/* ---------------- planilha ---------------- */
+
+function sheet_() {
+  var ss = SPREADSHEET_ID
+    ? SpreadsheetApp.openById(SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+  }
+  return sh;
+}
+
+/** Lê todas as salas: [{row, code, room, updatedAt}] (room pode ser null se JSON quebrado). */
+function readRooms_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var vals = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  var rooms = [];
+  for (var i = 0; i < vals.length; i++) {
+    var code = clean_(vals[i][0], 16).toUpperCase();
+    if (!code) continue;
+    var room = null;
+    try { room = JSON.parse(String(vals[i][1] || '')); } catch (e) { room = null; }
+    rooms.push({
+      row: i + 2, code: code, room: room,
+      updatedAt: vals[i][2] instanceof Date ? vals[i][2].getTime()
+        : (Date.parse(String(vals[i][2] || '')) || 0)
+    });
+  }
+  return rooms;
+}
+
+function writeRoom_(sh, entry) {
+  entry.room.updatedAt = Date.now();
+  var row = entry.row;
+  if (!row) { // sala nova: próxima linha livre
+    row = sh.getLastRow() + 1;
+    entry.row = row;
+  }
+  var rng = sh.getRange(row, 1, 1, HEADERS.length);
+  sh.getRange(row, 1, 1, HEADERS.length).setNumberFormat('@');
+  rng.setValues([[entry.room.code, JSON.stringify(entry.room),
+    new Date(entry.room.updatedAt).toISOString()]]);
+}
+
+function cleanupOldRooms_(sh, rooms) {
+  var cutoff = Date.now() - ROOM_TTL_MS;
+  // de baixo para cima para não deslocar as linhas ainda não vistas
+  for (var i = rooms.length - 1; i >= 0; i--) {
+    if (rooms[i].updatedAt && rooms[i].updatedAt < cutoff) {
+      sh.deleteRow(rooms[i].row);
+    }
+  }
+}
+
+function findRoom_(rooms, code) {
+  code = clean_(code, 16).toUpperCase();
+  for (var i = 0; i < rooms.length; i++) {
+    if (rooms[i].code === code && rooms[i].room) return rooms[i];
+  }
+  return null;
+}
+
+/** Roda fn(sh, rooms) com a trava do script, para dois celulares não se atropelarem. */
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_();
+    return fn(sh, readRooms_(sh));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- regras da partida ---------------- */
+
+function sanitizeSettings_(s) {
+  s = s || {};
+  var themeMode = (s.themeMode === 'sorteado' || s.themeMode === 'escolho')
+    ? s.themeMode : 'papel';
+  var paperThemes = cleanThemeList_(s.paperThemes, 30);
+  if (!paperThemes.length) paperThemes = PAPER_THEMES.slice();
+  var themes = cleanThemeList_(s.themes, 30);
+  if (themeMode !== 'sorteado' && !themes.length) themes = paperThemes.slice();
+  var randomBank = cleanThemeList_(s.randomBank, 120);
+  if (!randomBank.length) randomBank = paperThemes.slice();
+  return {
+    rounds: clampInt_(s.rounds, 1, 20, 5),
+    timeLimit: clampInt_(s.timeLimit, 15, 600, 90),
+    themeMode: themeMode,
+    themesPerRound: clampInt_(s.themesPerRound, 1, 20, 8),
+    hardLetters: !!s.hardLetters,
+    themes: themes,
+    paperThemes: paperThemes,
+    randomBank: randomBank
+  };
+}
+
+function newCode_(rooms) {
+  for (var attempt = 0; attempt < 50; attempt++) {
+    var code = '';
+    for (var i = 0; i < 6; i++) {
+      code += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length));
+    }
+    if (!findRoom_(rooms, code)) return code;
+  }
+  return null;
+}
+
+function pickLetter_(room) {
+  var base = room.settings.hardLetters ? ALL_LETTERS : EASY_LETTERS;
+  var available = base.filter(function (l) {
+    return room.usedLetters.indexOf(l) === -1;
+  });
+  if (!available.length) { room.usedLetters = []; available = base.slice(); }
+  var letter = available[Math.floor(Math.random() * available.length)];
+  room.usedLetters.push(letter);
+  return letter;
+}
+
+function pickThemes_(room) {
+  var s = room.settings;
+  if (s.themeMode !== 'sorteado') return s.themes.slice();
+  var available = s.randomBank.filter(function (t) {
+    return room.usedThemes.indexOf(t) === -1;
+  });
+  if (available.length < s.themesPerRound) {
+    room.usedThemes = [];
+    available = s.randomBank.slice();
+  }
+  var picked = shufflePick_(available, s.themesPerRound);
+  room.usedThemes = room.usedThemes.concat(picked);
+  return picked;
+}
+
+/** Começa a rodada atual do room: sorteia letra/temas e zera respostas. */
+function startRound_(room) {
+  var now = Date.now();
+  room.phase = 'playing';
+  room.letter = pickLetter_(room);
+  room.themes = pickThemes_(room);
+  room.startAt = now;
+  room.deadline = now + room.settings.timeLimit * 1000;
+  room.closingUntil = 0;
+  room.stopBy = '';
+  room.invalid = {};
+  room.maxPossible += room.themes.length * 10 + 5;
+  room.players.forEach(function (p) {
+    p.submitted = false;
+    p.answers = room.themes.map(function () { return ''; });
+    p.bonus = 0;
+  });
+}
+
+/**
+ * Avança fases pelo relógio: closing vencido ou playing muito além do
+ * deadline viram reveal (quem não enviou fica em branco).
+ * Retorna true se mexeu na sala (precisa salvar).
+ */
+function tick_(room) {
+  var now = Date.now();
+  if (room.phase === 'closing' && now > room.closingUntil) {
+    room.phase = 'reveal';
+    return true;
+  }
+  if (room.phase === 'playing' && now > room.deadline + SUBMIT_GRACE_MS) {
+    room.phase = 'reveal';
+    return true;
+  }
+  return false;
+}
+
+/** Pontos da rodada, igual ao computeScores do cliente. */
+function computeRoundScores_(room) {
+  var totals = room.players.map(function () { return 0; });
+  room.themes.forEach(function (_, ti) {
+    var counts = {};
+    room.players.forEach(function (p, pi) {
+      var raw = (p.answers || [])[ti] || '';
+      if (raw && startsWithLetter_(raw, room.letter) && !room.invalid[ti + '-' + pi]) {
+        var key = normalize_(raw);
+        counts[key] = (counts[key] || 0) + 1;
+      }
+    });
+    room.players.forEach(function (p, pi) {
+      var raw = (p.answers || [])[ti] || '';
+      var pts = 0;
+      if (raw && startsWithLetter_(raw, room.letter) && !room.invalid[ti + '-' + pi]) {
+        pts = counts[normalize_(raw)] > 1 ? 5 : 10;
+      }
+      totals[pi] += pts;
+    });
+  });
+  return totals.map(function (t, pi) { return t + (room.players[pi].bonus || 0); });
+}
+
+/** State público: respostas/bônus/vetos só em reveal/final. */
+function publicState_(room) {
+  var reveal = room.phase === 'reveal' || room.phase === 'final';
+  return {
+    code: room.code,
+    phase: room.phase,
+    round: room.round,
+    roundsTotal: room.roundsTotal,
+    letter: room.letter || '',
+    themes: room.themes || [],
+    startAt: room.startAt || 0,
+    // no closing o cronômetro do cliente conta a janela curta do STOP
+    deadline: room.phase === 'closing' ? room.closingUntil : (room.deadline || 0),
+    closingUntil: room.closingUntil || 0,
+    serverNow: Date.now(),
+    hostId: room.hostId,
+    maxPossible: room.maxPossible || 0,
+    invalid: reveal ? (room.invalid || {}) : {},
+    players: room.players.map(function (p) {
+      return {
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        submitted: !!p.submitted,
+        answers: reveal ? (p.answers || []).slice() : [],
+        bonus: reveal ? (p.bonus || 0) : 0
+      };
+    }),
+    history: room.history || []
+  };
+}
+
+function playerIndex_(room, playerId) {
+  for (var i = 0; i < room.players.length; i++) {
+    if (room.players[i].id === playerId) return i;
+  }
+  return -1;
+}
+
+/* ---------------- ações ---------------- */
+
+function actionCreate_(body) {
+  return withLock_(function (sh, rooms) {
+    cleanupOldRooms_(sh, rooms);
+    rooms = readRooms_(sh); // relê após a limpeza (linhas podem ter mudado)
+    var code = newCode_(rooms);
+    if (!code) return err_('Não consegui gerar um código de sala. Tente de novo.');
+    var settings = sanitizeSettings_(body.settings);
+    var hostId = Utilities.getUuid();
+    var room = {
+      code: code,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      hostId: hostId,
+      settings: settings,
+      phase: 'lobby',
+      round: 1,
+      roundsTotal: settings.rounds,
+      letter: '',
+      themes: [],
+      startAt: 0,
+      deadline: 0,
+      closingUntil: 0,
+      stopBy: '',
+      maxPossible: 0,
+      invalid: {},
+      usedLetters: [],
+      usedThemes: [],
+      history: [],
+      players: [{
+        id: hostId,
+        name: clean_(body.name, 40) || 'Jogador 1',
+        score: 0, submitted: false, answers: [], bonus: 0
+      }]
+    };
+    var entry = { row: 0, code: code, room: room };
+    writeRoom_(sh, entry);
+    return ok_({ code: code, playerId: hostId, state: publicState_(room) });
+  });
+}
+
+function actionJoin_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    if (tick_(room)) writeRoom_(sh, entry);
+    if (room.phase !== 'lobby') {
+      return err_('Essa partida já começou. Peça um código de sala nova.');
+    }
+    if (room.players.length >= MAX_PLAYERS) {
+      return err_('Essa sala já tem dois jogadores.');
+    }
+    var playerId = Utilities.getUuid();
+    room.players.push({
+      id: playerId,
+      name: clean_(body.name, 40) || 'Jogador 2',
+      score: 0, submitted: false, answers: [], bonus: 0
+    });
+    writeRoom_(sh, entry);
+    return ok_({ code: room.code, playerId: playerId, state: publicState_(room) });
+  });
+}
+
+function actionState_(code, playerId) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    if (tick_(entry.room)) writeRoom_(sh, entry);
+    return ok_({ state: publicState_(entry.room) });
+  });
+}
+
+function actionStart_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    if (body.playerId !== room.hostId) {
+      return err_('Só o anfitrião começa a rodada.');
+    }
+    if (room.phase !== 'lobby') { // clique repetido: não sorteia de novo
+      if (tick_(room)) writeRoom_(sh, entry);
+      return ok_({ state: publicState_(room) });
+    }
+    if (room.players.length < MAX_PLAYERS) {
+      return err_('Aguardando o parceiro entrar na sala.');
+    }
+    startRound_(room);
+    writeRoom_(sh, entry);
+    return ok_({ state: publicState_(room) });
+  });
+}
+
+function actionSubmit_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    var pi = playerIndex_(room, body.playerId);
+    if (pi === -1) return err_('Você não está nesta sala.');
+    var player = room.players[pi];
+
+    // envio repetido ou atrasado (rodada já em conferência): não sobrescreve
+    if (player.submitted || (room.phase !== 'playing' && room.phase !== 'closing')) {
+      if (tick_(room)) writeRoom_(sh, entry);
+      return ok_({ state: publicState_(room) });
+    }
+
+    var now = Date.now();
+    var answers = room.themes.map(function (_, ti) {
+      var v = body.answers && body.answers[ti];
+      return clean_(v, 40);
+    });
+    player.answers = answers;
+    player.submitted = true;
+
+    var allFilled = answers.every(function (a) { return !!a; });
+    if (body.stop && room.phase === 'playing' && !room.stopBy) {
+      room.stopBy = player.id;
+      // bônus igual ao modo local: STOP + tudo preenchido + dentro do tempo
+      player.bonus = (allFilled && now < room.deadline) ? 5 : 0;
+      room.phase = 'closing';
+      room.closingUntil = now + CLOSING_MS;
+    }
+
+    var everyone = room.players.every(function (p) { return p.submitted; });
+    if (everyone) {
+      room.phase = 'reveal';
+      room.closingUntil = 0;
+    } else {
+      tick_(room); // ex.: envio chegou depois da janela do closing
+    }
+    writeRoom_(sh, entry);
+    return ok_({ state: publicState_(room) });
+  });
+}
+
+function actionVeto_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    if (playerIndex_(room, body.playerId) === -1) {
+      return err_('Você não está nesta sala.');
+    }
+    if (tick_(room)) writeRoom_(sh, entry);
+    if (room.phase !== 'reveal') {
+      return err_('O veto só vale na hora da conferência.');
+    }
+    var ti = clampInt_(body.themeIdx, -1, 999, -1);
+    var targetIdx = playerIndex_(room, body.targetId);
+    if (ti < 0 || ti >= room.themes.length || targetIdx === -1) {
+      return err_('Resposta não encontrada para vetar.');
+    }
+    var key = ti + '-' + targetIdx; // mesmo formato do cliente
+    if (body.invalid) room.invalid[key] = true;
+    else delete room.invalid[key];
+    writeRoom_(sh, entry);
+    return ok_({ state: publicState_(room) });
+  });
+}
+
+function actionNext_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    if (body.playerId !== room.hostId) {
+      return err_('Só o anfitrião soma o placar e chama a próxima rodada.');
+    }
+    if (tick_(room)) writeRoom_(sh, entry);
+    if (room.phase !== 'reveal') { // clique repetido: não soma duas vezes
+      return ok_({ state: publicState_(room) });
+    }
+    var totals = computeRoundScores_(room);
+    room.players.forEach(function (p, pi) { p.score += totals[pi]; });
+    var max = Math.max.apply(null, totals);
+    var winners = room.players
+      .filter(function (_, pi) { return totals[pi] === max; })
+      .map(function (p) { return p.name; });
+    room.history.push({
+      round: room.round,
+      letter: room.letter,
+      scores: totals.slice(),
+      winnerName: winners.join(' e ')
+    });
+    if (room.round < room.roundsTotal) {
+      room.round++;
+      startRound_(room);
+    } else {
+      room.phase = 'final';
+      room.closingUntil = 0;
+    }
+    writeRoom_(sh, entry);
+    return ok_({ state: publicState_(room) });
+  });
+}
+
+/* ---------------- entradas do Web App ---------------- */
+
+function doGet(e) {
+  try {
+    var params = (e && e.parameter) || {};
+    if (!params.action) {
+      return out_({ ok: true, app: APP_NAME, versao: APP_VERSION });
+    }
+    if (params.action === 'state') {
+      return actionState_(params.code, params.playerId);
+    }
+    return err_('Ação desconhecida.');
+  } catch (ex) {
+    return err_('Erro no servidor da sala: ' + clean_(ex && ex.message, 200));
+  }
+}
+
+function doPost(e) {
+  try {
+    var body = {};
+    if (e && e.postData && e.postData.contents) {
+      body = JSON.parse(e.postData.contents);
+    } else if (e && e.parameter) {
+      body = e.parameter;
+    }
+    switch (body.action) {
+      case 'create': return actionCreate_(body);
+      case 'join': return actionJoin_(body);
+      case 'start': return actionStart_(body);
+      case 'submit': return actionSubmit_(body);
+      case 'veto': return actionVeto_(body);
+      case 'next': return actionNext_(body);
+      case 'state': return actionState_(body.code, body.playerId);
+      default: return err_('Ação desconhecida.');
+    }
+  } catch (ex) {
+    return err_('Erro no servidor da sala: ' + clean_(ex && ex.message, 200));
+  }
+}
