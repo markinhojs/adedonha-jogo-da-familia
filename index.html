@@ -352,58 +352,56 @@
       <section id="screen-setup" class="screen active" aria-label="Preparar o jogo">
         <div class="intro">
           <div class="chant">A · De · Do · Nha</div>
-          <h1>Quem vai jogar?</h1>
+          <h1>Adedonha!</h1>
           <div class="host-row">
             <div class="host-figure" data-host-figure aria-hidden="true"></div>
             <div class="speech"><div class="host-name">Léo Luz · apresentador</div>
-            <div class="host-say" id="say-intro">Boa noite, família! Luzes acesas, plateia animada: eu sou o Léo Luz e vou comandar essa disputa. Palavras reais, letra sorteada — quem lembra mais, leva o certificado!</div></div>
+            <div class="host-say" id="say-intro">Boa noite, família! Sou o Léo Luz. Letra sorteada, palavra real — quem lembra mais, vence!</div></div>
           </div>
           <div class="host-actions">
-            <button type="button" class="listen-btn" id="listen-rules">Ouvir as regras com o Léo Luz</button>
+            <button type="button" class="listen-btn" id="listen-rules">Ouvir regras</button>
           </div>
-          <p style="margin-top:14px">O jogo sorteia a <b>letra</b> e passa os <b>temas</b> — os clássicos do papel de vocês ou temas sorteados a cada rodada. Cada um preenche a sua vez no celular, sem os outros verem. No fim, <b>quem acertar mais vence</b> e leva o certificado!</p>
+          <p style="margin-top:12px"><b>Letra sorteada · temas na tela · STOP!</b></p>
         </div>
 
         <div class="card">
-          <h2>Como vocês vão jogar?</h2>
-          <p class="hint">Passando o mesmo celular, ou cada um no seu, em uma sala online com código.</p>
+          <h2>Como jogar?</h2>
           <div class="seg" id="seg-play-mode" role="group" aria-label="Modo de jogo">
             <button type="button" data-value="local" aria-pressed="true">Mesmo celular</button>
-            <button type="button" data-value="online" aria-pressed="false">Online · cada um no seu</button>
+            <button type="button" data-value="online" aria-pressed="false">Online</button>
           </div>
         </div>
 
         <div class="card" id="online-card" hidden>
           <h2>Sala online</h2>
-          <p class="hint">Um cria a sala e passa o código; o outro entra com o código. Mesma letra, mesmos temas, cronômetro sincronizado — e o STOP de um encerra para os dois.</p>
+          <p class="hint">Um cria, passa o código. STOP vale pros dois!</p>
           <div class="online-banner" id="online-banner" role="status"></div>
-          <div class="opt-label">Seu nome no programa</div>
+          <div class="opt-label">Seu nome</div>
           <div class="online-row">
             <input id="online-name" class="name-input" type="text" maxlength="18" value="José" aria-label="Seu nome no modo online" autocomplete="off" />
           </div>
-          <button type="button" class="big-btn purple" id="online-create" style="margin-top:14px">Criar sala e receber código</button>
+          <button type="button" class="big-btn purple" id="online-create" style="margin-top:14px">Criar sala</button>
           <div class="opt-label">Já tem um código?</div>
           <div class="online-row">
             <input id="online-code" type="text" maxlength="8" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off" autocapitalize="characters" />
-            <button type="button" id="online-join">Entrar na sala</button>
+            <button type="button" id="online-join">Entrar</button>
           </div>
           <p class="online-status" id="online-status" aria-live="polite"></p>
-          <p class="theme-mode-note">Quem cria a sala escolhe temas, rodadas e tempo nas opções abaixo. As respostas ficam escondidas até a conferência.</p>
+          <p class="theme-mode-note">Anfitrião escolhe temas e tempo abaixo.</p>
         </div>
 
         <div class="card" id="local-players-card">
           <h2>Jogadores</h2>
-          <p class="hint">A disputa é de dois, passando o mesmo celular — mas dá para chamar até 6 pessoas para a roda.</p>
+          <p class="hint">2 a 6 pessoas, passando o celular.</p>
           <div id="player-list"></div>
           <button type="button" class="add-btn" id="add-player">+ Adicionar jogador</button>
         </div>
 
         <div class="card">
-          <h2>Temas do jogo</h2>
-          <p class="hint">Do jeito do papel de vocês, sorteados pelo jogo a cada rodada, ou montados por você.</p>
+          <h2>Temas</h2>
           <div class="seg" id="seg-theme-mode" role="group" aria-label="Modo de temas">
-            <button type="button" data-value="papel" aria-pressed="true">Clássico do papel</button>
-            <button type="button" data-value="sorteado" aria-pressed="false">Sortear a cada rodada</button>
+            <button type="button" data-value="papel" aria-pressed="true">Do papel</button>
+            <button type="button" data-value="sorteado" aria-pressed="false">Sortear</button>
             <button type="button" data-value="escolho" aria-pressed="false">Eu escolho</button>
           </div>
 
@@ -413,18 +411,18 @@
               <span>CEP · Cidade/Estado/País</span><span>Minha sogra é…</span>
               <span>FSD · Filme/Série/Desenho</span><span>Cor</span><span>Parte do corpo humano</span>
             </div>
-            <p class="theme-mode-note">Os 8 temas da folha de vocês, nesta ordem, mais Parte do corpo humano — 9 temas em toda rodada. Só a letra muda!</p>
+            <p class="theme-mode-note">9 temas. Só a letra muda!</p>
           </div>
 
           <div id="themes-sorteado" hidden>
-            <div class="opt-label" style="margin-top:16px">Quantos temas por rodada?</div>
+            <div class="opt-label" style="margin-top:16px">Temas por rodada</div>
             <div class="seg" id="seg-theme-count" role="group" aria-label="Temas por rodada">
               <button type="button" data-value="5" aria-pressed="false">5</button>
               <button type="button" data-value="6" aria-pressed="false">6</button>
               <button type="button" data-value="8" aria-pressed="true">8</button>
               <button type="button" data-value="10" aria-pressed="false">10</button>
             </div>
-            <p class="theme-mode-note">O jogo sorteia os temas de um banco grande — natureza, sobrenatural, ficção, objetos e os clássicos — sem repetir tema até o banco acabar. Nunca fica repetitivo!</p>
+            <p class="theme-mode-note">Sorteados sem repetir. Surpresa toda rodada!</p>
           </div>
 
           <div id="themes-escolho" hidden>
@@ -437,15 +435,14 @@
           </div>
 
           <div class="custom-row">
-            <input id="custom-theme" type="text" maxlength="28" placeholder="Inventar um tema… ex.: Coisa que voa" aria-label="Tema personalizado" autocomplete="off" />
-            <button type="button" id="add-theme">Adicionar</button>
+            <input id="custom-theme" type="text" maxlength="28" placeholder="Inventar tema… ex.: Coisa que voa" aria-label="Tema personalizado" autocomplete="off" />
+            <button type="button" id="add-theme">+</button>
           </div>
           <div class="count-note" id="theme-count" aria-live="polite"></div>
         </div>
 
         <div class="card">
-          <h2>Como vai ser a partida</h2>
-          <p class="hint">Rodadas, tempo para cada jogador preencher e as letras do sorteio.</p>
+          <h2>Partida</h2>
           <div class="opt-label">Rodadas</div>
           <div class="seg" id="seg-rounds" role="group" aria-label="Número de rodadas">
             <button type="button" data-value="3" aria-pressed="false">3</button>
@@ -453,37 +450,35 @@
             <button type="button" data-value="8" aria-pressed="false">8</button>
             <button type="button" data-value="10" aria-pressed="false">10</button>
           </div>
-          <div class="opt-label">Tempo de cada jogador</div>
+          <div class="opt-label">Tempo</div>
           <div class="seg" id="seg-time" role="group" aria-label="Tempo por jogador">
             <button type="button" data-value="45" aria-pressed="false">45 seg</button>
             <button type="button" data-value="60" aria-pressed="false">1 min</button>
             <button type="button" data-value="90" aria-pressed="true">1 min 30</button>
             <button type="button" data-value="120" aria-pressed="false">2 min</button>
           </div>
-          <div class="opt-label">Letras do sorteio</div>
+          <div class="opt-label">Letras</div>
           <div class="seg" id="seg-letters" role="group" aria-label="Letras do sorteio">
-            <button type="button" data-value="facil" aria-pressed="true">Sem K, W, X, Y, Z</button>
-            <button type="button" data-value="todas" aria-pressed="false">Alfabeto todo</button>
+            <button type="button" data-value="facil" aria-pressed="true">Sem K W X Y Z</button>
+            <button type="button" data-value="todas" aria-pressed="false">Todas</button>
           </div>
         </div>
 
         <div id="local-start-wrap">
-          <button type="button" class="big-btn" id="start-game">Começar o jogo</button>
+          <button type="button" class="big-btn" id="start-game">Começar!</button>
         </div>
         <div class="sound-row">
-          <button type="button" class="small-link" id="sound-toggle" aria-pressed="true">Efeitos ligados</button>
-          <button type="button" class="small-link" data-voice-toggle data-variant="full" aria-pressed="true">Voz do apresentador: ligada</button>
+          <button type="button" class="small-link" id="sound-toggle" aria-pressed="true">Efeitos: ligados</button>
+          <button type="button" class="small-link" data-voice-toggle data-variant="full" aria-pressed="true">Voz: ligada</button>
         </div>
 
         <details class="rules">
-          <summary>Como joga e como pontua</summary>
+          <summary>Como joga</summary>
           <ol>
-            <li>O jogo sorteia <b>uma letra</b> — é o nosso “jogo dos dedos” virtual — e passa os temas da rodada.</li>
-            <li>Cada jogador, na sua vez e <b>sem os outros verem</b>, escreve uma palavra para cada tema, sempre <b>começando com a letra sorteada</b>. Ex.: letra <b>B</b>, tema Cidade → <b>B</b>rasília.</li>
-            <li>Preencheu tudo antes do tempo acabar? Aperte o <b>STOP!</b> e ganhe <b>+5 de bônus</b>.</li>
-            <li>Na revelação: palavra <b>única vale 10</b>, palavra <b>repetida vale 5</b>, em branco ou com a letra errada vale <b>0</b>.</li>
-            <li>A palavra precisa ser <b>real</b> e caber no tema. Palavra inventada ou duvidosa? Os jogadores decidem na conferência tocando em <b>“Não vale”</b> — e podem voltar atrás com “Vale sim”.</li>
-            <li>Quem somar mais pontos no placar é o <b>campeão da família</b> e recebe o <b>certificado</b> com o nível de conhecimentos gerais e o QI de brincadeira.</li>
+            <li>Sai <b>uma letra</b>. Escreva palavra real de cada tema, <b>com essa letra</b>.</li>
+            <li>Completou tudo? <b>STOP!</b> e <b>+5</b>.</li>
+            <li><b>Única 10 · repetida 5 · branco/errada 0.</b></li>
+            <li>Duvidosa? A família toca <b>Não vale</b>.</li>
           </ol>
         </details>
         <div class="audience" aria-hidden="true"></div>
@@ -492,33 +487,33 @@
       <!-- ============ ONLINE ============ -->
       <section id="screen-online" class="screen" aria-label="Sala online">
         <p class="round-tag" id="online-round-tag">Sala online</p>
-        <p class="scoreboard-title">Placar do programa</p>
+        <p class="scoreboard-title">Placar</p>
         <div class="scoreboard" id="online-scoreboard"></div>
         <div class="host-row" style="margin-bottom:16px">
           <div class="host-figure" data-host-figure aria-hidden="true"></div>
           <div class="speech"><div class="host-name">Léo Luz</div>
-          <div class="host-say" id="say-online">Conectando com o estúdio…</div></div>
+          <div class="host-say" id="say-online">Conectando…</div></div>
         </div>
         <div id="online-body"></div>
-        <div class="center"><button type="button" class="small-link" id="online-quit">Sair da sala</button></div>
+        <div class="center"><button type="button" class="small-link" id="online-quit">Sair</button></div>
       </section>
 
       <!-- ============ DRAW ============ -->
       <section id="screen-draw" class="screen" aria-label="Sortear a letra">
         <p class="round-tag" id="draw-round-tag">Rodada 1 de 5</p>
-        <p class="scoreboard-title">Placar do programa</p>
+        <p class="scoreboard-title">Placar</p>
         <div class="scoreboard" id="draw-scoreboard"></div>
         <div class="host-row" style="margin-bottom:16px">
           <div class="host-figure" data-host-figure aria-hidden="true"></div>
           <div class="speech"><div class="host-name">Léo Luz</div>
-          <div class="host-say" id="say-draw">Plateia, silêncio… os dedos vão decidir a letra da rodada!</div></div>
+          <div class="host-say" id="say-draw">Silêncio, plateia… vem letra aí!</div></div>
         </div>
         <div class="card">
           <div class="draw-stage">
             <div class="chant-line" id="chant-line" aria-hidden="true"><span>A</span> <span>DE</span> <span>DO</span> <span>NHA!</span></div>
             <div class="letter-ball" id="letter-ball" aria-live="polite">?</div>
-            <p class="hint center" id="draw-hint" style="margin-bottom:16px">Aperte o botão e torça: que letra vai sair?</p>
-            <button type="button" class="big-btn purple" id="draw-btn">Sortear a letra</button>
+            <p class="hint center" id="draw-hint" style="margin-bottom:16px">Torce aí!</p>
+            <button type="button" class="big-btn purple" id="draw-btn">Sortear letra</button>
             <div id="draw-after" hidden>
               <div class="draw-themes" id="draw-themes"></div>
               <p class="hint center" style="margin:12px 0 16px" id="draw-turn-note"></p>
@@ -527,7 +522,7 @@
             <div class="alphabet" id="alphabet" aria-label="Letras já sorteadas"></div>
           </div>
         </div>
-        <div class="center"><button type="button" class="small-link" data-quit>Encerrar partida</button></div>
+        <div class="center"><button type="button" class="small-link" data-quit>Encerrar</button></div>
       </section>
 
       <!-- ============ HANDOFF ============ -->
@@ -536,14 +531,14 @@
         <div class="host-row" style="margin-bottom:16px">
           <div class="host-figure" data-host-figure aria-hidden="true"></div>
           <div class="speech"><div class="host-name">Léo Luz</div>
-          <div class="host-say" id="say-handoff">E agora, direto para o palco…</div></div>
+          <div class="host-say" id="say-handoff">Vem pro palco…</div></div>
         </div>
         <div class="card">
           <div class="handoff">
             <div class="avatar" id="handoff-avatar">?</div>
             <h2 id="handoff-title">Vez de…</h2>
             <div><span class="letter-reminder" id="handoff-letter">Letra B</span></div>
-            <p id="handoff-text">Passe o celular. Os outros não podem olhar — vale a palavra que só você lembrar!</p>
+            <p id="handoff-text">Sem olhar, hein!</p>
             <button type="button" class="big-btn" id="handoff-btn">Começar minha vez</button>
           </div>
         </div>
@@ -556,7 +551,7 @@
             <div class="play-letter" id="play-letter">B</div>
             <div class="play-who">
               <div class="who" id="play-who">Jogador</div>
-              <div class="sub" id="play-sub">Tudo com a letra B</div>
+              <div class="sub" id="play-sub">Tudo com B</div>
             </div>
             <div class="timer-num" id="timer-num" aria-label="Tempo restante">1:30</div>
           </div>
@@ -568,7 +563,7 @@
         </div>
         <form id="answers-form" autocomplete="off"></form>
         <div class="stop-bar">
-          <button type="button" class="stop-btn" id="stop-btn">STOP!<small id="stop-sub">Preencha todos os temas para ganhar +5</small></button>
+          <button type="button" class="stop-btn" id="stop-btn">STOP!<small id="stop-sub">Complete tudo: +5</small></button>
         </div>
       </section>
 
@@ -577,17 +572,17 @@
         <p class="round-tag" id="reveal-round-tag">Rodada 1 de 5</p>
         <div class="intro" style="margin-bottom:14px">
           <h1 id="reveal-title" style="font-size:clamp(1.5rem,5.5vw,2rem)">Hora da verdade!</h1>
-          <p id="reveal-sub">Palavra única vale <b>10</b>, repetida vale <b>5</b>. Resposta duvidosa? Toque em <b>Não vale</b> e a família decide.</p>
+          <p id="reveal-sub"><b>Única 10 · repetida 5</b> · duvidosa? <b>Não vale</b></p>
           <div class="host-row">
             <div class="host-figure" data-host-figure aria-hidden="true"></div>
             <div class="speech"><div class="host-name">Léo Luz</div>
-            <div class="host-say" id="say-reveal">Vamos conferir lado a lado, plateia!</div></div>
+            <div class="host-say" id="say-reveal">Conferindo! Segura a emoção!</div></div>
           </div>
         </div>
         <div class="round-totals" id="round-totals"></div>
         <div id="reveal-themes"></div>
-        <button type="button" class="big-btn purple" id="reveal-next">Somar no placar</button>
-        <div class="center"><button type="button" class="small-link" data-quit>Encerrar partida</button></div>
+        <button type="button" class="big-btn purple" id="reveal-next">Somar pontos</button>
+        <div class="center"><button type="button" class="small-link" data-quit>Encerrar</button></div>
       </section>
 
       <!-- ============ FINAL ============ -->
@@ -595,7 +590,7 @@
         <div class="host-row" style="margin-bottom:16px">
           <div class="host-figure" data-host-figure aria-hidden="true"></div>
           <div class="speech"><div class="host-name">Léo Luz</div>
-          <div class="host-say" id="say-final">Chegou o grande momento…</div></div>
+          <div class="host-say" id="say-final">É agora, plateia!</div></div>
         </div>
         <div class="card">
           <div class="podium">
@@ -611,12 +606,12 @@
           </div>
           <div id="final-list"></div>
           <div class="certificate" id="certificate" aria-label="Certificado do campeão"></div>
-          <p class="qi-note">O QI é de brincadeira, calculado só pelos pontos desta partida. Vale para a zoeira em família — não vale no currículo!</p>
+          <p class="qi-note">QI de brincadeira, só desta partida.</p>
           <div class="history" id="final-history"></div>
           <div class="audience" aria-hidden="true"></div>
         </div>
         <button type="button" class="big-btn" id="play-again">Jogar de novo</button>
-        <button type="button" class="ghost-btn" id="change-players">Trocar jogadores e temas</button>
+        <button type="button" class="ghost-btn" id="change-players">Trocar jogadores</button>
       </section>
 
     </main>
@@ -784,21 +779,38 @@
       var voiceSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
       var cachedVoice = null, voicesLoaded = false;
       var speakToken = 0, lastSpokenText = "", lastSpokenAt = 0;
+      var cachedVoiceFemale = false, cachedVoiceMale = false;
+      var MALE_VOICE = /daniel|ricardo|felipe|ant[oô]nio|jorge|raul|carlos|paulo|lucas|tiago|thiago|rafael|bruno|fernando|marcos|andr[eé]|jo[aã]o|pedro|gabriel|roberto|eduardo|marcelo|vin[ií]cius|leandro|male|homem|masculin|\bman\b/i;
+      var FEMALE_VOICE = /maria|luciana|camila|francisca|vit[oó]ria|fernanda|juliana|beatriz|larissa|amanda|patr[ií]cia|female|mulher|feminin|woman|google portugu[eê]s/i;
+      function voiceGender(v) {
+        var name = v.name || "";
+        if (v.gender && /male|masculin/i.test(v.gender)) return "male";
+        if (v.gender && /female|feminin/i.test(v.gender)) return "female";
+        if (MALE_VOICE.test(name)) return "male";
+        if (FEMALE_VOICE.test(name)) return "female";
+        return "";
+      }
       function pickVoice() {
         if (!voiceSupported) return null;
         var voices = [];
         try { voices = window.speechSynthesis.getVoices() || []; } catch (e) { voices = []; }
         if (!voices.length) return cachedVoice;
         voicesLoaded = true;
-        var ptBR = voices.filter(function (v) { return /^pt[-_]BR/i.test(v.lang || ""); });
-        var pt = voices.filter(function (v) { return /^pt/i.test(v.lang || ""); });
-        var pool = ptBR.length ? ptBR : pt;
-        if (!pool.length) { cachedVoice = null; return null; }
-        // Léo é um apresentador: prefere uma voz masculina em pt-BR, se houver
-        var male = pool.filter(function (v) {
-          return /daniel|ricardo|ant[oô]nio|jorge|felipe|raul|male|masculin/i.test(v.name || "");
-        });
-        cachedVoice = (male[0] || pool[0]);
+        var scored = voices.map(function (v) {
+          var lang = v.lang || "", gender = voiceGender(v), score = 0;
+          if (/^pt[-_]BR/i.test(lang)) score += 100;
+          else if (/^pt/i.test(lang)) score += 55;
+          else score -= 200;
+          if (gender === "male") score += 90;
+          if (gender === "female") score -= 90;
+          if (v.localService) score += 4;
+          return { v: v, score: score, gender: gender };
+        }).filter(function (x) { return x.score > -100; })
+          .sort(function (a, b) { return b.score - a.score; });
+        if (!scored.length) { cachedVoice = null; cachedVoiceMale = cachedVoiceFemale = false; return null; }
+        cachedVoice = scored[0].v;
+        cachedVoiceMale = scored[0].gender === "male";
+        cachedVoiceFemale = scored[0].gender === "female";
         return cachedVoice;
       }
       if (voiceSupported) {
@@ -839,8 +851,12 @@
               u.lang = "pt-BR";
               var v = pickVoice();
               if (v) u.voice = v;
-              u.rate = opts.rate || 1.04;
-              u.pitch = 0.9;
+              // apresentador engraçado: voz masculina grave e animada;
+              // se o aparelho só tem voz feminina, baixa bem o tom
+              var basePitch = cachedVoiceMale ? 0.8 : (cachedVoiceFemale ? 0.5 : 0.62);
+              var baseRate = cachedVoiceMale ? 1.08 : (cachedVoiceFemale ? 0.98 : 1.05);
+              u.rate = opts.rate || baseRate;
+              u.pitch = Math.max(0.3, Math.min(1.4, basePitch * [1, 1.14, 0.92][i % 3]));
               u.volume = 1;
               if (i === chunks.length - 1) {
                 u.onend = u.onerror = function () { if (token === speakToken) clearSpeakingMark(); };
@@ -863,13 +879,13 @@
             btn.disabled = true;
             btn.setAttribute("aria-pressed", "false");
             btn.setAttribute("aria-label", "Voz não disponível neste aparelho");
-            if (full) btn.textContent = "Voz não disponível neste aparelho";
+            if (full) btn.textContent = "Sem voz neste aparelho";
             return;
           }
           btn.disabled = false;
           btn.setAttribute("aria-pressed", state.voice ? "true" : "false");
           btn.setAttribute("aria-label", state.voice ? "Desligar a voz do apresentador" : "Ligar a voz do apresentador");
-          if (full) btn.textContent = state.voice ? "Voz do apresentador: ligada" : "Voz do apresentador: desligada";
+          if (full) btn.textContent = state.voice ? "Voz: ligada" : "Voz: desligada";
         });
       }
       document.querySelectorAll(".host-row").forEach(function (row, i) {
@@ -895,7 +911,7 @@
           if (!state.voice) stopSpeaking();
           updateVoiceButtons();
           if (state.voice) {
-            speak("Voz ligada! Luzes acesas, plateia animada: vamos jogar!",
+            speak("Voz ligada! Segura, plateia!",
               { force: true, bubbleId: "say-intro" });
           }
         });
@@ -903,17 +919,14 @@
       window.addEventListener("pagehide", stopSpeaking);
       $("listen-rules").addEventListener("click", function () {
         if (!voiceSupported) {
-          hostSay("say-intro", "Neste aparelho eu falo só pelo balão, família! As regras estão logo abaixo, em “Como joga e como pontua”.", { silent: true });
+          hostSay("say-intro", "Aqui falo só pelo balão! Regras logo abaixo.", { silent: true });
           return;
         }
         if (!state.voice) { state.voice = true; updateVoiceButtons(); }
-        speak("Boa noite, família! Eu sou o Léo Luz, e as regras são simples. " +
-          "A cada rodada, o jogo sorteia uma letra e apresenta os temas. " +
-          "Na sua vez, escreva uma palavra real para cada tema, sempre começando com a letra sorteada. " +
-          "Preencheu tudo antes do tempo acabar? Aperte o STOP e ganhe cinco pontos de bônus. " +
-          "Na conferência, palavra única vale dez, repetida vale cinco, e em branco ou com a letra errada vale zero. " +
-          "Palavra duvidosa, a família decide se vale. " +
-          "Quem somar mais pontos no placar é o campeão e leva o certificado. Luzes acesas... e valendo!",
+        speak("Família, regra rápida! Sai uma letra. " +
+          "Escreve palavra real de cada tema, com essa letra. " +
+          "Completou tudo? STOP e mais cinco! " +
+          "Única vale dez, repetida cinco. Duvidosa? A família decide. Bora jogar!",
           { force: true, bubbleId: "say-intro" });
       });
       function hostSay(id, text, opts) {
@@ -996,11 +1009,11 @@
       function updateThemeNote() {
         var note = $("theme-count");
         if (state.themeMode === "papel") {
-          note.textContent = "9 temas clássicos (os do papel + Parte do corpo humano) em toda rodada.";
+          note.textContent = "9 temas do papel.";
           note.className = "count-note";
           $("start-game").disabled = false;
         } else if (state.themeMode === "sorteado") {
-          note.textContent = state.themesPerRound + " temas sorteados por rodada, de um banco de " + RANDOM_BANK.length + " temas.";
+          note.textContent = state.themesPerRound + " temas sorteados por rodada.";
           note.className = "count-note";
           $("start-game").disabled = false;
         } else {
@@ -1030,13 +1043,13 @@
         if (state.themeMode !== "escolho") return;
         var note = $("theme-count");
         if (n < 3) {
-          note.textContent = "Escolha pelo menos 3 temas para jogar (" + n + " escolhido" + (n === 1 ? "" : "s") + ").";
+          note.textContent = "Mínimo 3 temas (" + n + ").";
           note.className = "count-note warn";
         } else if (n > 12) {
-          note.textContent = n + " temas é muita coisa para uma rodada — deixe no máximo 12.";
+          note.textContent = "Máximo 12 temas (" + n + ").";
           note.className = "count-note warn";
         } else {
-          note.textContent = n + " temas na tabela. Boa disputa!";
+          note.textContent = n + " temas. Boa!";
           note.className = "count-note";
         }
         $("start-game").disabled = n < 3 || n > 12;
@@ -1071,7 +1084,7 @@
         renderThemeChips();
         updateThemeNote();
         if (state.themeMode !== "escolho") {
-          $("theme-count").textContent = "“" + finalName + "” entrou para o banco de temas sorteados!";
+          $("theme-count").textContent = "“" + finalName + "” entrou!";
         }
       }
       $("add-theme").addEventListener("click", addCustomTheme);
@@ -1104,7 +1117,7 @@
 
       $("sound-toggle").addEventListener("click", function () {
         state.sound = !state.sound;
-        this.textContent = state.sound ? "Efeitos ligados" : "Efeitos desligados";
+        this.textContent = state.sound ? "Efeitos: ligados" : "Efeitos: desligados";
         this.setAttribute("aria-pressed", state.sound ? "true" : "false");
         if (state.sound) sndClick();
       });
@@ -1178,7 +1191,7 @@
         var spans = $("chant-line").querySelectorAll("span");
         spans.forEach(function (s) { s.classList.remove("on"); });
         renderAlphabet();
-        hostSay("say-draw", "Rodada " + state.round + ", plateia! Silêncio no estúdio… os dedos vão decidir a letra!");
+        hostSay("say-draw", "Rodada " + state.round + "! Silêncio… vem letra aí!");
         showScreen("screen-draw");
       }
       function renderAlphabet() {
@@ -1192,8 +1205,8 @@
       $("draw-btn").addEventListener("click", function () {
         if (state.drawing) return;
         state.drawing = true;
-        hostSay("say-draw", "A… DE… DO… NHA! Girando, girando… que letra vem aí, plateia?",
-          { queue: true, speakText: "A... de... do... nha! Girando, girando... que letra vem aí, plateia?" });
+        hostSay("say-draw", "A… DE… DO… NHA! Que letra vem aí?",
+          { queue: true, speakText: "A... de... do... nha! Que letra vem aí?" });
         $("draw-btn").disabled = true;
         $("draw-hint").hidden = true;
         var pool = letterPool();
@@ -1220,15 +1233,15 @@
             ball.className = "letter-ball landed";
             chant.forEach(function (s) { s.classList.add("on"); });
             sndStop(); sndApplause();
-            hostSay("say-draw", "Saiu a letra " + finalLetter + "! Tudo com " + finalLetter + ", palavra real, hein? Quem lembra mais?",
-              { queue: true, speakText: "Saiu a letra " + finalLetter + "! Atenção aos temas: " +
+            hostSay("say-draw", "Letra " + finalLetter + "! Palavra real, hein? Quem lembra mais?",
+              { queue: true, speakText: "Letra " + finalLetter + "! Temas: " +
                 state.themes.map(spokenTheme).join(", ") +
-                ". Tudo com " + finalLetter + ", palavra real, hein? Quem lembra mais?" });
+                ". Tudo com " + finalLetter + ". Quem lembra mais?" });
             renderAlphabet();
             $("draw-themes").innerHTML = state.themes.map(function (t) {
               return "<span>" + esc(themeLabel(t)) + " com " + finalLetter + "</span>";
             }).join("");
-            $("draw-turn-note").textContent = "Quem começa é " + state.players[0].name + ". Depois passa o celular para o próximo, sem ninguém espiar!";
+            $("draw-turn-note").textContent = "Começa " + state.players[0].name + ". Sem espiar!";
             $("draw-btn").hidden = true;
             $("draw-after").hidden = false;
             state.drawing = false;
@@ -1256,14 +1269,14 @@
         $("handoff-title").textContent = "Vez de " + p.name + "!";
         $("handoff-letter").textContent = "Tudo com a letra " + state.letter;
         $("handoff-text").textContent = state.turn === 0
-          ? "Pegue o celular, " + p.name + ". Os outros não podem olhar — vale a palavra que só você lembrar!"
-          : "Passe o celular para " + p.name + ", sem mostrar as respostas. Agora é a vez dele(a) suar!";
+          ? "Pega o celular, " + p.name + ". Sem olhar, hein!"
+          : "Passa pra " + p.name + ", sem mostrar!";
         $("handoff-btn").textContent = "Sou " + p.name + ", começar";
         var handoffSay = state.turn === 0
-          ? "E agora, direto para o palco: " + p.name + "! Plateia, uma salva de palmas!"
-          : "E vem aí " + p.name + ", para responder à altura! Sem espiar as respostas, hein?";
+          ? "Pro palco: " + p.name + "! Palmas, plateia!"
+          : "Vem aí " + p.name + "! Sem espiar, hein?";
         hostSay("say-handoff", handoffSay,
-          { speakText: handoffSay + " Tudo com a letra " + state.letter + "." });
+          { speakText: handoffSay + " Tudo com " + state.letter + "." });
         showScreen("screen-handoff");
       }
       $("handoff-btn").addEventListener("click", function () { sndClick(); startTurn(); });
@@ -1273,7 +1286,7 @@
         var p = state.players[state.turn];
         $("play-letter").textContent = state.letter;
         $("play-who").textContent = p.name;
-        $("play-sub").textContent = roundTag() + " · tudo com " + state.letter;
+        $("play-sub").textContent = roundTag() + " · com " + state.letter;
         state.stopArmed = false;
 
         var form = $("answers-form");
@@ -1308,8 +1321,8 @@
           form.appendChild(card);
         });
 
-        hostSay("say-play", "Valendo, " + p.name + "! Tudo com a letra " + state.letter + " — palavra real e no tema. O relógio está correndo!",
-          { speakText: "Valendo, " + p.name + "! Tudo com a letra " + state.letter + ". O relógio está correndo!" });
+        hostSay("say-play", "Valendo, " + p.name + "! Com " + state.letter + ". Olha o relógio!",
+          { speakText: "Valendo, " + p.name + "! Com " + state.letter + ". Olha o relógio!" });
         showScreen("screen-play");
         updateStopButton();
         startTimer();
@@ -1340,7 +1353,7 @@
         } else {
           card.classList.add("wrong");
           status.classList.add("bad");
-          status.textContent = "tem que começar com " + state.letter;
+          status.textContent = "começa com " + state.letter + "!";
         }
         state.stopArmed = false;
         updateStopButton();
@@ -1356,11 +1369,11 @@
         var total = state.themes.length;
         btn.classList.toggle("confirm", state.stopArmed);
         if (state.stopArmed) {
-          btn.innerHTML = "Parar assim mesmo?<small>Faltam " + (total - filled) + " tema(s) em branco — toque de novo para confirmar</small>";
+          btn.innerHTML = "Parar assim?<small>Faltam " + (total - filled) + " · toque de novo</small>";
         } else if (filled === total) {
-          btn.innerHTML = "STOP!<small>Tudo preenchido — bônus de +5 garantido</small>";
+          btn.innerHTML = "STOP!<small>Tudo pronto · +5!</small>";
         } else {
-          btn.innerHTML = "STOP!<small>" + filled + " de " + total + " temas · preencha tudo para ganhar +5</small>";
+          btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · complete: +5</small>";
         }
       }
 
@@ -1423,12 +1436,12 @@
         var who = state.players[state.turn].name;
         $("stop-overlay-sub").textContent = pressedStop
           ? (allFilled
-              ? who + " apertou o STOP com tudo preenchido! Bônus de +5, plateia!"
-              : who + " apertou o STOP! Vamos ver o que conseguiu…")
-          : "O tempo de " + who + " acabou! Canetas para o alto!";
+              ? who + " completou tudo! +5!"
+              : who + " apertou STOP!")
+          : "Acabou o tempo de " + who + "!";
         speak(pressedStop
-          ? (allFilled ? "STOP! Tudo preenchido, bônus de cinco pontos, plateia!" : "STOP! Parou tudo, plateia!")
-          : "Acabou o tempo! Canetas para o alto, plateia!", { force: true });
+          ? (allFilled ? "STOP! Completou tudo! Mais cinco!" : "STOP! Parou tudo!")
+          : "Acabou o tempo! Solta o celular!", { force: true });
         $("stop-overlay").classList.add("show");
         setTimeout(function () {
           $("stop-overlay").classList.remove("show");
@@ -1461,13 +1474,13 @@
             if (!raw) {
               reason = "em branco";
             } else if (!startsWithLetter(raw)) {
-              reason = "não começa com " + state.letter;
+              reason = "letra errada";
             } else if (state.invalid[ti + "-" + pi]) {
-              reason = "a família vetou";
+              reason = "vetada";
             } else if (counts[normalize(raw)] > 1) {
-              pts = 5; reason = "repetida com outro jogador";
+              pts = 5; reason = "repetida";
             } else {
-              pts = 10; reason = "única, só você lembrou!";
+              pts = 10; reason = "única!";
             }
             points[ti][pi] = pts;
             reasons[ti][pi] = reason;
@@ -1480,13 +1493,13 @@
 
       function prepareReveal() {
         $("reveal-round-tag").textContent = roundTag() + " · Letra " + state.letter;
-        $("reveal-title").textContent = "Hora da verdade — letra " + state.letter + "!";
+        $("reveal-title").textContent = "Conferindo · " + state.letter;
         renderReveal();
         var revealTotals = computeScores().totals;
-        hostSay("say-reveal", "Conferência lado a lado, plateia! Única vale 10, repetida vale 5. Palavra duvidosa? Vocês decidem: vale ou não vale?",
-          { speakText: "Hora da conferência, plateia! " +
-            state.players.map(function (p, pi) { return p.name + " fez " + revealTotals[pi] + " pontos"; }).join(", ") +
-            ". Palavra única vale dez, repetida vale cinco. Palavra duvidosa? Vocês decidem: vale ou não vale?" });
+        hostSay("say-reveal", "Conferindo! Única 10, repetida 5. Duvidosa? Vocês decidem!",
+          { speakText: "Conferindo! " +
+            state.players.map(function (p, pi) { return p.name + ", " + revealTotals[pi]; }).join(". ") +
+            ". Única dez, repetida cinco. Duvidosa? Vocês decidem!" });
         showScreen("screen-reveal");
         sndFanfare(); sndApplause();
       }
@@ -1496,7 +1509,7 @@
 
         $("round-totals").innerHTML = state.players.map(function (p, pi) {
           var winner = result.totals[pi] === max && max > 0;
-          var bonusNote = state.bonuses[pi] ? '<div class="tbonus">inclui bônus STOP +5</div>' : "";
+          var bonusNote = state.bonuses[pi] ? '<div class="tbonus">STOP +5</div>' : "";
           return '<div class="total-row' + (winner ? " winner" : "") + '">' +
             '<span class="avatar" style="background:' + p.color + '">' + esc(initial(p.name)) + "</span>" +
             '<span class="tname">' + esc(p.name) + (winner ? " 👑" : "") + bonusNote + "</span>" +
@@ -1552,8 +1565,8 @@
         });
 
         $("reveal-next").textContent = state.round < state.roundsTotal
-          ? "Somar no placar e ir para a rodada " + (state.round + 1)
-          : "Somar no placar e ver o campeão";
+          ? "Somar · rodada " + (state.round + 1)
+          : "Somar · ver campeão";
       }
 
       $("reveal-next").addEventListener("click", function () {
@@ -1595,12 +1608,12 @@
         var top = ranked[0].score;
         var champions = ranked.filter(function (p) { return p.score === top; });
         if (champions.length === 1) {
-          $("final-title").textContent = champions[0].name + " é o campeão da família!";
-          $("final-sub").textContent = "Venceu a adedonha com " + top + " pontos em " + state.roundsTotal + " rodadas. Quem topa a revanche?";
+          $("final-title").textContent = champions[0].name + " campeão!";
+          $("final-sub").textContent = top + " pontos · " + state.roundsTotal + " rodadas. Revanche?";
         } else {
-          $("final-title").textContent = "Empate de campeões!";
+          $("final-title").textContent = "Empate!";
           $("final-sub").textContent = champions.map(function (p) { return p.name; }).join(" e ") +
-            " terminaram com " + top + " pontos. Merece uma rodada de desempate!";
+            " com " + top + " pontos. Desempate?";
         }
 
         $("final-list").innerHTML = ranked.map(function (p, i) {
@@ -1610,7 +1623,7 @@
             '<span class="avatar" style="background:' + p.color + ';width:46px;height:46px">' + esc(initial(p.name)) + "</span>" +
             '<span class="final-main"><span class="final-name">' + esc(p.name) + "</span>" +
             '<span class="final-bar"><i style="width:' + pct + "%;background:" + p.color + '"></i></span>' +
-            '<span class="final-qi">' + esc(qiLevel(p.score).level) + " · QI de brincadeira " + qiLevel(p.score).qi + "</span></span>" +
+            '<span class="final-qi">' + esc(qiLevel(p.score).level) + " · QI " + qiLevel(p.score).qi + "</span></span>" +
             '<span class="final-pts">' + p.score + "</span></div>";
         }).join("");
 
@@ -1619,18 +1632,16 @@
         var today = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
         var champNames = champions.map(function (p) { return p.name; }).join(" e ");
         $("certificate").innerHTML =
-          '<div class="cert-kicker">Certificado oficial da família</div>' +
+          '<div class="cert-kicker">Certificado da família</div>' +
           '<div class="cert-title">Campeão da Adedonha</div>' +
-          '<p class="cert-for">Certificamos, com toda a solenidade da sala de estar, que</p>' +
+          '<p class="cert-for">Certificamos que</p>' +
           '<div class="cert-name">' + esc(champNames) + "</div>" +
-          '<p class="cert-text">venceu a disputa com <b>' + top + " pontos</b> em <b>" + state.roundsTotal +
-          " rodadas</b>, lembrando palavras reais com as letras sorteadas mais rápido que todo mundo" +
-          (champions.length > 1 ? " — em empate de campeões, porque aqui ninguém perde a amizade" : "") + ".</p>" +
-          '<div class="cert-seal"><span><span class="qi-label">QI de brincadeira</span><span class="qi">' + champQi.qi + "</span></span></div>" +
+          '<p class="cert-text"><b>' + top + " pontos</b> em <b>" + state.roundsTotal + " rodadas</b>.</p>" +
+          '<div class="cert-seal"><span><span class="qi-label">QI</span><span class="qi">' + champQi.qi + "</span></span></div>" +
           '<div class="cert-level">' + esc(champQi.level) + " · " + champQi.pct + "% dos pontos possíveis</div>" +
-          '<div class="cert-sign"><div>A família reunida<br>(banca examinadora)</div><div>' + esc(today) + "<br>(data da façanha)</div></div>";
+          '<div class="cert-sign"><div>A família</div><div>' + esc(today) + "</div></div>";
 
-        $("final-history").innerHTML = "<h3>Como foi cada rodada</h3>" + state.history.map(function (h) {
+        $("final-history").innerHTML = "<h3>Rodadas</h3>" + state.history.map(function (h) {
           var detail = state.players.map(function (p, pi) {
             return esc(p.name) + " +" + h.scores[pi];
           }).join(" · ");
@@ -1639,11 +1650,11 @@
         }).join("");
 
         hostSay("say-final", champions.length === 1
-          ? "E o grande campeão da noite é… " + champions[0].name + "! Levanta o certificado, plateia de pé!"
-          : "Empate de campeões, plateia! " + champNames + " dividem o troféu — e a amizade continua!",
+          ? "Campeão da noite: " + champions[0].name + "! Plateia de pé!"
+          : "Empate! " + champNames + " dividem o troféu!",
           { speakText: champions.length === 1
-              ? "E o grande campeão da noite é... " + champions[0].name + ", com " + top + " pontos! Levanta o certificado, plateia de pé!"
-              : "Empate de campeões, plateia! " + champNames + " dividem o troféu com " + top + " pontos. E a amizade continua!" });
+              ? "Campeão da noite... " + champions[0].name + ", " + top + " pontos! Plateia de pé!"
+              : "Empate! " + champNames + ", " + top + " pontos!" });
         showScreen("screen-final");
         sndFanfare(); sndApplause();
         launchConfetti();
@@ -1766,12 +1777,12 @@
         var banner = $("online-banner");
         if (SYNC_URL) {
           banner.className = "online-banner connected";
-          banner.innerHTML = "<b>Servidor de sincronização ligado.</b> Crie a sala ou entre com o código do parceiro.";
+          banner.innerHTML = "<b>Online ligado!</b> Crie ou entre com código.";
           $("online-create").disabled = false;
           $("online-join").disabled = false;
         } else {
           banner.className = "online-banner";
-          banner.innerHTML = "<b>Sala online aguardando conexão.</b> O servidor que sincroniza os dois celulares ainda não foi ligado nesta versão — por isso criar/entrar na sala está pausado, sem fingir que sincronizou. O modo <b>Mesmo celular</b> já funciona inteiro!";
+          banner.innerHTML = "<b>Online aguardando conexão.</b> Use <b>Mesmo celular</b> por enquanto.";
           $("online-create").disabled = true;
           $("online-join").disabled = true;
         }
@@ -1833,25 +1844,25 @@
         syncFetch({ action: "create", name: name, settings: currentSettings() })
           .then(function (res) {
             online.busy = false;
-            if (!res.ok) { onlineStatus(res.error || "Não consegui criar a sala. Tente de novo.", true); return; }
+            if (!res.ok) { onlineStatus(res.error || "Não deu. Tenta de novo.", true); return; }
             onlineStatus("");
             enterOnlineRoom(res.code, res.playerId, true, res.state);
           })
           .catch(function () {
             online.busy = false;
-            onlineStatus("Sem conexão com o servidor da sala. Confira a internet e tente de novo.", true);
+            onlineStatus("Sem conexão. Confere a internet.", true);
           });
       });
       $("online-join").addEventListener("click", function () {
         if (!SYNC_URL || online.busy) return;
         var name = $("online-name").value.trim() || "Jogador 2";
         var code = $("online-code").value.trim().toUpperCase();
-        if (!code) { onlineStatus("Digite o código que o parceiro passou.", true); return; }
+        if (!code) { onlineStatus("Digita o código.", true); return; }
         online.busy = true; onlineStatus("Entrando na sala " + code + "…");
         syncFetch({ action: "join", code: code, name: name })
           .then(function (res) {
             online.busy = false;
-            if (!res.ok) { onlineStatus(res.error || "Sala não encontrada. Confira o código.", true); return; }
+            if (!res.ok) { onlineStatus(res.error || "Sala não encontrada.", true); return; }
             onlineStatus("");
             enterOnlineRoom(code, res.playerId, false, res.state);
           })
@@ -1873,7 +1884,7 @@
           syncState().then(function (res) {
             if (res.ok && res.state) applyOnlineState(res.state);
           }).catch(function () {
-            hostSay("say-online", "Perdi o sinal do estúdio por um instante… tentando reconectar, sem perder a rodada!", { silent: true });
+            hostSay("say-online", "Sinal caiu… reconectando!", { silent: true });
           });
         }, POLL_MS);
       }
@@ -1902,8 +1913,8 @@
         if (st.phase === "playing" || st.phase === "closing") {
           if (online.renderedKey !== "play-" + st.round) renderOnlinePlay(st);
           if (st.phase === "closing" && online.submittedRound !== st.round) {
-            hostSay("say-online", "STOP! O parceiro apertou o botão — enviando o que você escreveu, plateia!",
-              { force: true, speakText: "STOP! O parceiro apertou o botão! Enviando o que você escreveu, plateia!" });
+            hostSay("say-online", "STOP do parceiro! Enviando…",
+              { force: true, speakText: "STOP do parceiro! Enviando!" });
             submitOnline(false);
           }
           return;
@@ -1919,13 +1930,13 @@
       function renderOnlineLobby(st) {
         var names = st.players.map(function (p) { return p.name; });
         hostSay("say-online", st.players.length < 2
-          ? "Sala criada! Passe o código para o parceiro entrar do celular dele. Estou segurando a plateia!"
-          : "Os dois participantes estão no palco: " + names.join(" e ") + "! " +
-            (online.isHost ? "Quando quiser, aperte para sortear a primeira letra." : "Aguardando o anfitrião começar…"));
+          ? "Sala criada! Passa o código pro parceiro!"
+          : names.join(" e ") + " no palco! " +
+            (online.isHost ? "Bora sortear?" : "Esperando o anfitrião…"));
         var html = '<div class="card"><h2>Código da sala</h2>' +
           '<div class="room-code">' + esc(st.code) + "</div>" +
-          '<p class="hint center">Passe este código para o parceiro entrar na sala pelo celular dele.</p>' +
-          '<button type="button" class="ghost-btn" id="online-copy">Copiar convite com o código</button>' +
+          '<p class="hint center">Passa pro parceiro entrar.</p>' +
+          '<button type="button" class="ghost-btn" id="online-copy">Copiar convite</button>' +
           '<p class="online-status center" id="online-copy-status" aria-live="polite"></p>';
         html += '<div class="opt-label">No palco</div>' + st.players.map(function (p, i) {
           return '<div class="total-row" style="margin-bottom:8px"><span class="avatar" style="background:' +
@@ -1935,16 +1946,16 @@
         if (online.isHost) {
           html += '<button type="button" class="big-btn" id="online-start" ' +
             (st.players.length < 2 ? "disabled" : "") + ">" +
-            (st.players.length < 2 ? "Aguardando o parceiro entrar…" : "Sortear a letra e começar") + "</button>";
+            (st.players.length < 2 ? "Esperando parceiro…" : "Sortear e começar") + "</button>";
         } else {
-          html += '<p class="online-status center">Você entrou! O anfitrião começa a rodada e a letra aparece aqui nos dois celulares ao mesmo tempo.</p>';
+          html += '<p class="online-status center">Entrou! Esperando o anfitrião…</p>';
         }
         html += "</div>";
         $("online-body").innerHTML = html;
         var copyBtn = $("online-copy");
         if (copyBtn) copyBtn.addEventListener("click", function () {
           var text = "Entra na minha sala de Adedonha! Código: " + st.code;
-          function done() { $("online-copy-status").textContent = "Convite copiado — é só colar e enviar!"; }
+          function done() { $("online-copy-status").textContent = "Copiado! Cola e envia."; }
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(done).catch(function () {
               $("online-copy-status").textContent = text;
@@ -1963,14 +1974,12 @@
       function renderOnlinePlay(st) {
         online.renderedKey = "play-" + st.round;
         var me = st.players.filter(function (p) { return p.id === online.playerId; })[0];
-        hostSay("say-online", "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter +
-          " nos dois celulares, mesmo cronômetro. Quem apertar STOP encerra para os dois!",
-          { speakText: "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter +
-            " nos dois celulares. Quem apertar STOP encerra para os dois!" });
+        hostSay("say-online", "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + ". STOP encerra pros dois!",
+          { speakText: "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + ". STOP encerra pros dois!" });
         var html = '<div class="play-head"><div class="play-top">' +
           '<div class="play-letter">' + esc(st.letter) + "</div>" +
           '<div class="play-who"><div class="who">Tudo com ' + esc(st.letter) + "</div>" +
-          '<div class="sub">Respostas escondidas até a conferência</div></div>' +
+          '<div class="sub">Sem espiar!</div></div>' +
           '<div class="timer-num" id="online-timer">--</div></div>' +
           '<div class="timer-bar"><div class="timer-fill" id="online-timer-fill"></div></div></div>' +
           '<form id="online-answers" autocomplete="off">';
@@ -1982,7 +1991,7 @@
             " com " + esc(st.letter) + '…" /></div>';
         });
         html += '</form><div class="stop-bar"><button type="button" class="stop-btn" id="online-stop">STOP!' +
-          "<small>Encerra a rodada para os dois</small></button></div>";
+          "<small>Encerra pros dois</small></button></div>";
         $("online-body").innerHTML = html;
         $("online-stop").addEventListener("click", function () { submitOnline(true); });
         var totalMs = Math.max(1000, st.deadline - (st.startAt || st.deadline - state.timeLimit * 1000));
@@ -2016,7 +2025,7 @@
                     answers: collectOnlineAnswers(), stop: !!stop })
           .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
           .catch(function () {
-            hostSay("say-online", "Não consegui enviar agora — vou tentar de novo na próxima sincronização!", { silent: true });
+            hostSay("say-online", "Não enviou… tentando de novo!", { silent: true });
             online.submittedRound = 0;
           });
       }
@@ -2037,7 +2046,7 @@
         return result;
       }
       function renderOnlineReveal(st) {
-        hostSay("say-online", "Conferência lado a lado! Única vale 10, repetida vale 5. Palavra duvidosa? Vocês decidem nos dois celulares.");
+        hostSay("say-online", "Conferindo! Única 10, repetida 5!");
         var result = onlineScores(st);
         var max = Math.max.apply(null, result.totals.concat([0]));
         var html = '<div class="round-totals">' + st.players.map(function (p, pi) {
@@ -2045,7 +2054,7 @@
           return '<div class="total-row' + (winner ? " winner" : "") + '">' +
             '<span class="avatar" style="background:' + COLORS[pi % COLORS.length] + '">' + esc(initial(p.name)) + "</span>" +
             '<span class="tname">' + esc(p.name) + (winner ? " 👑" : "") +
-            (p.bonus ? '<div class="tbonus">inclui bônus STOP +5</div>' : "") + "</span>" +
+            (p.bonus ? '<div class="tbonus">STOP +5</div>' : "") + "</span>" +
             '<span class="tpts">+' + result.totals[pi] + "</span></div>";
         }).join("") + "</div>";
         st.themes.forEach(function (theme, ti) {
@@ -2072,9 +2081,9 @@
         });
         if (online.isHost) {
           html += '<button type="button" class="big-btn purple" id="online-next">' +
-            (st.round < st.roundsTotal ? "Somar no placar e sortear a próxima letra" : "Somar no placar e ver o campeão") + "</button>";
+            (st.round < st.roundsTotal ? "Somar · próxima letra" : "Somar · ver campeão") + "</button>";
         } else {
-          html += '<p class="online-status center">Aguardando o anfitrião somar no placar e chamar a próxima rodada…</p>';
+          html += '<p class="online-status center">Esperando o anfitrião…</p>';
         }
         $("online-body").innerHTML = html;
         $("online-body").querySelectorAll("[data-veto]").forEach(function (btn) {
@@ -2102,33 +2111,33 @@
         var top = ranked[0].score;
         var champions = ranked.filter(function (p) { return p.score === top; });
         var champNames = champions.map(function (p) { return p.name; }).join(" e ");
-        hostSay("say-online", "E o grande campeão da noite é… " + champNames + "! Plateia de pé!",
-          { speakText: "E o grande campeão da noite é... " + champNames + ", com " + top + " pontos! Plateia de pé!" });
+        hostSay("say-online", "Campeão: " + champNames + "! Plateia de pé!",
+          { speakText: "Campeão... " + champNames + ", " + top + " pontos! Plateia de pé!" });
         var savedMax = state.maxPossible;
         state.maxPossible = st.maxPossible || 0;
         var champQi = qiLevel(top);
         var today = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
         var html = '<div class="card"><div class="podium"><h2>' +
-          (champions.length === 1 ? esc(champions[0].name) + " é o campeão da família!" : "Empate de campeões!") +
-          "</h2><p>" + top + " pontos em " + st.roundsTotal + " rodadas, cada um no seu celular.</p></div>" +
+          (champions.length === 1 ? esc(champions[0].name) + " campeão!" : "Empate!") +
+          "</h2><p>" + top + " pontos · " + st.roundsTotal + " rodadas.</p></div>" +
           ranked.map(function (p, i) {
             var pct = top > 0 ? Math.round(p.score / top * 100) : 0;
             var q = qiLevel(p.score);
             return '<div class="final-row' + (i === 0 ? " first" : "") + '"><span class="pos">' + (i + 1) + "º</span>" +
               '<span class="final-main"><span class="final-name">' + esc(p.name) + "</span>" +
               '<span class="final-bar"><i style="width:' + pct + "%;background:" + COLORS[i % COLORS.length] + '"></i></span>' +
-              '<span class="final-qi">' + esc(q.level) + " · QI de brincadeira " + q.qi + "</span></span>" +
+              '<span class="final-qi">' + esc(q.level) + " · QI " + q.qi + "</span></span>" +
               '<span class="final-pts">' + p.score + "</span></div>";
           }).join("") +
-          '<div class="certificate"><div class="cert-kicker">Certificado oficial da família</div>' +
+          '<div class="certificate"><div class="cert-kicker">Certificado da família</div>' +
           '<div class="cert-title">Campeão da Adedonha</div>' +
-          '<p class="cert-for">Certificamos, com toda a solenidade da sala de estar, que</p>' +
+          '<p class="cert-for">Certificamos que</p>' +
           '<div class="cert-name">' + esc(champNames) + "</div>" +
-          '<p class="cert-text">venceu a disputa online com <b>' + top + " pontos</b> em <b>" + st.roundsTotal + " rodadas</b>.</p>" +
-          '<div class="cert-seal"><span><span class="qi-label">QI de brincadeira</span><span class="qi">' + champQi.qi + "</span></span></div>" +
+          '<p class="cert-text"><b>' + top + " pontos</b> em <b>" + st.roundsTotal + " rodadas</b>.</p>" +
+          '<div class="cert-seal"><span><span class="qi-label">QI</span><span class="qi">' + champQi.qi + "</span></span></div>" +
           '<div class="cert-level">' + esc(champQi.level) + " · " + champQi.pct + '% dos pontos possíveis</div>' +
-          '<div class="cert-sign"><div>A família reunida<br>(banca examinadora)</div><div>' + esc(today) + "<br>(data da façanha)</div></div></div>" +
-          '<p class="qi-note">O QI é de brincadeira, calculado só pelos pontos desta partida.</p></div>';
+          '<div class="cert-sign"><div>A família</div><div>' + esc(today) + "</div></div></div>" +
+          '<p class="qi-note">QI de brincadeira.</p></div>';
         state.maxPossible = savedMax;
         $("online-body").innerHTML = html;
         sndFanfare(); sndApplause(); launchConfetti();
