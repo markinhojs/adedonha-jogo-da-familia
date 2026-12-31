@@ -26,6 +26,8 @@
  *   GET  ?action=state&code=XXXX&playerId=ID    -> {ok, state}
  *   POST {action:"start", code, playerId}       (só o anfitrião)
  *   POST {action:"submit", code, playerId, answers, stop}
+ *   POST {action:"progress", code, playerId, themeIdx,
+ *         kind:"filled"|"skipped"}  -> {ok, applied, deltaMs, state}
  *   POST {action:"veto", code, playerId, themeIdx, targetId, invalid}
  *   POST {action:"next", code, playerId}        (só o anfitrião)
  *   GET  (sem action)                           -> ping {ok, app, versao}
@@ -34,7 +36,20 @@
  *   - resposta única válida = 10, repetida = 5, em branco ou letra
  *     errada (ou vetada) = 0;
  *   - bônus STOP +5 para quem apertou STOP com todos os temas
- *     preenchidos e ainda dentro do tempo (só o primeiro STOP);
+ *     preenchidos e ainda dentro do seu tempo (só o primeiro STOP);
+ *   - regra opcional settings.timeBonusRule (liga/desliga na
+ *     criação da sala; ausente/desligada = comportamento clássico,
+ *     deadline único da sala e progress sem efeito). Ligada:
+ *     relógio individual, campo preenchido com a letra sorteada
+ *     ganha +1s uma vez por campo; campo pulado perde 2s uma vez
+ *     por campo e não pode ganhar +1s depois (o primeiro progress
+ *     de cada campo é o que vale). O state expõe
+ *     players[].deadline (e players[].progress/finished); o
+ *     deadline geral continua existindo e é o maior prazo ativo,
+ *     para clientes antigos não encerrarem a rodada cedo demais.
+ *     Quando o tempo de um jogador acaba, ele fica encerrado/
+ *     enviado com o que tiver (janela curta de tolerância para o
+ *     envio automático das respostas chegar), sem travar o outro;
  *   - maxPossible soma (temas x 10 + 5) a cada rodada iniciada;
  *   - respostas e bônus só aparecem no state em reveal/final.
  */
@@ -43,10 +58,12 @@ var SPREADSHEET_ID = ''; // vazio = planilha à qual o script está ligado
 var SHEET_NAME = 'Salas';
 var HEADERS = ['code', 'json', 'updated_at'];
 var APP_NAME = 'adedonha-jogo-da-familia';
-var APP_VERSION = 1;
+var APP_VERSION = 2;
 
 var CLOSING_MS = 8000;      // janela curta após o STOP para o outro enviar
 var SUBMIT_GRACE_MS = 10000; // tolerância após o deadline p/ envio chegar
+var FILLED_BONUS_MS = 1000;  // +1s por campo preenchido com a letra
+var SKIPPED_PENALTY_MS = 2000; // -2s por campo pulado
 var ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 var MAX_PLAYERS = 2;
 
@@ -198,6 +215,7 @@ function sanitizeSettings_(s) {
     themeMode: themeMode,
     themesPerRound: clampInt_(s.themesPerRound, 1, 20, 8),
     hardLetters: !!s.hardLetters,
+    timeBonusRule: !!s.timeBonusRule,
     themes: themes,
     paperThemes: paperThemes,
     randomBank: randomBank
@@ -241,6 +259,88 @@ function pickThemes_(room) {
   return picked;
 }
 
+/** Garante os campos do relógio individual (salas antigas inclusive). */
+function ensurePlayerClock_(room, p) {
+  if (!p.progress || typeof p.progress !== 'object') p.progress = {};
+  if (typeof p.finished !== 'boolean') p.finished = !!p.submitted;
+  if (typeof p.autoSubmitted !== 'boolean') p.autoSubmitted = false;
+  if (typeof p.answersReceived !== 'boolean') {
+    p.answersReceived = !!p.submitted && !p.autoSubmitted;
+  }
+  if (!p.deadline) p.deadline = room.deadline || 0;
+}
+
+/**
+ * Deadline geral compatível: maior prazo entre os jogadores ainda
+ * em jogo (ou entre todos, se ninguém estiver em jogo). Assim um
+ * cliente antigo, que só lê state.deadline, não encerra a rodada
+ * enquanto o parceiro ainda tem tempo individual.
+ */
+function timeBonusOn_(room) {
+  return !!(room.settings && room.settings.timeBonusRule);
+}
+
+function syncRoomDeadline_(room) {
+  if (!timeBonusOn_(room)) return room.deadline || 0; // clássico: prazo único
+  var active = room.players.filter(function (p) { return !p.submitted; });
+  var pool = active.length ? active : room.players;
+  var max = 0;
+  pool.forEach(function (p) {
+    ensurePlayerClock_(room, p);
+    if (p.deadline > max) max = p.deadline;
+  });
+  if (max) room.deadline = max;
+  return room.deadline || 0;
+}
+
+/** Teto do relógio individual: tempo base + no máximo +1s por tema. */
+function deadlineCap_(room) {
+  return (room.startAt || 0) +
+    (room.settings.timeLimit + (room.themes || []).length) * 1000;
+}
+
+/**
+ * Encerra um jogador pelo relógio: fica enviado com o que tiver.
+ * autoSubmitted guarda uma janela curta (SUBMIT_GRACE_MS) para o
+ * envio automático das respostas ainda chegar e preencher os
+ * campos, sem reabrir o jogo para ele.
+ */
+function finishPlayerByClock_(room, p, now) {
+  ensurePlayerClock_(room, p);
+  if (p.submitted) return false;
+  p.finished = true;
+  p.submitted = true;
+  p.autoSubmitted = true;
+  if (!p.answers || p.answers.length !== (room.themes || []).length) {
+    var old = p.answers || [];
+    p.answers = (room.themes || []).map(function (_, ti) { return old[ti] || ''; });
+  }
+  syncRoomDeadline_(room);
+  return true;
+}
+
+/** true se ainda falta chegar resposta de quem o relógio encerrou. */
+function autoAnswerPending_(room, now) {
+  return room.players.some(function (p) {
+    ensurePlayerClock_(room, p);
+    return p.autoSubmitted && !p.answersReceived &&
+      now <= p.deadline + SUBMIT_GRACE_MS;
+  });
+}
+
+/**
+ * Reveal quando todos enviaram/encerraram e não há resposta
+ * automática ainda a caminho dentro da tolerância.
+ */
+function maybeReveal_(room, now) {
+  if (room.phase !== 'playing' && room.phase !== 'closing') return false;
+  var everyone = room.players.every(function (p) { return p.submitted; });
+  if (!everyone || autoAnswerPending_(room, now)) return false;
+  room.phase = 'reveal';
+  room.closingUntil = 0;
+  return true;
+}
+
 /** Começa a rodada atual do room: sorteia letra/temas e zera respostas. */
 function startRound_(room) {
   var now = Date.now();
@@ -257,25 +357,53 @@ function startRound_(room) {
     p.submitted = false;
     p.answers = room.themes.map(function () { return ''; });
     p.bonus = 0;
+    p.deadline = room.deadline; // cada um parte do mesmo tempo base
+    p.progress = {};
+    p.finished = false;
+    p.autoSubmitted = false;
+    p.answersReceived = false;
   });
 }
 
 /**
- * Avança fases pelo relógio: closing vencido ou playing muito além do
- * deadline viram reveal (quem não enviou fica em branco).
+ * Avança fases pelo relógio individual: quem passou do próprio
+ * deadline fica encerrado/enviado sem travar o outro; closing
+ * vencido vira reveal; playing vira reveal quando todos
+ * enviaram/encerraram (respeitada a tolerância do envio
+ * automático de quem o relógio encerrou).
  * Retorna true se mexeu na sala (precisa salvar).
  */
 function tick_(room) {
   var now = Date.now();
-  if (room.phase === 'closing' && now > room.closingUntil) {
-    room.phase = 'reveal';
-    return true;
+  var changed = false;
+  room.players.forEach(function (p) { ensurePlayerClock_(room, p); });
+
+  if (room.phase === 'playing' && !timeBonusOn_(room)) {
+    // clássico: deadline único da sala + tolerância de envio
+    if (now > room.deadline + SUBMIT_GRACE_MS) {
+      room.phase = 'reveal';
+      changed = true;
+    }
+  } else if (room.phase === 'playing') {
+    room.players.forEach(function (p) {
+      if (!p.submitted && p.deadline && now >= p.deadline) {
+        if (finishPlayerByClock_(room, p, now)) changed = true;
+      }
+    });
+    if (maybeReveal_(room, now)) changed = true;
+  } else if (room.phase === 'closing') {
+    if (now > room.closingUntil) {
+      room.phase = 'reveal';
+      room.closingUntil = 0;
+      changed = true;
+    } else if (maybeReveal_(room, now)) {
+      changed = true;
+    }
   }
-  if (room.phase === 'playing' && now > room.deadline + SUBMIT_GRACE_MS) {
-    room.phase = 'reveal';
-    return true;
-  }
-  return false;
+  var before = room.deadline;
+  syncRoomDeadline_(room);
+  if (room.deadline !== before) changed = true;
+  return changed;
 }
 
 /** Pontos da rodada, igual ao computeScores do cliente. */
@@ -313,19 +441,28 @@ function publicState_(room) {
     letter: room.letter || '',
     themes: room.themes || [],
     startAt: room.startAt || 0,
-    // no closing o cronômetro do cliente conta a janela curta do STOP
-    deadline: room.phase === 'closing' ? room.closingUntil : (room.deadline || 0),
+    // deadline geral compatível: no closing conta a janela curta do
+    // STOP; fora dele, é o maior prazo individual ainda ativo. O
+    // relógio de cada jogador vai em players[].deadline.
+    deadline: room.phase === 'closing'
+      ? room.closingUntil : syncRoomDeadline_(room),
     closingUntil: room.closingUntil || 0,
     serverNow: Date.now(),
     hostId: room.hostId,
     maxPossible: room.maxPossible || 0,
     invalid: reveal ? (room.invalid || {}) : {},
     players: room.players.map(function (p) {
+      ensurePlayerClock_(room, p);
+      var progress = {};
+      for (var k in p.progress) progress[k] = p.progress[k];
       return {
         id: p.id,
         name: p.name,
         score: p.score,
         submitted: !!p.submitted,
+        finished: !!p.finished,
+        deadline: p.deadline || 0,
+        progress: progress,
         answers: reveal ? (p.answers || []).slice() : [],
         bonus: reveal ? (p.bonus || 0) : 0
       };
@@ -374,7 +511,9 @@ function actionCreate_(body) {
       players: [{
         id: hostId,
         name: clean_(body.name, 40) || 'Jogador 1',
-        score: 0, submitted: false, answers: [], bonus: 0
+        score: 0, submitted: false, answers: [], bonus: 0,
+        deadline: 0, progress: {}, finished: false,
+        autoSubmitted: false, answersReceived: false
       }]
     };
     var entry = { row: 0, code: code, room: room };
@@ -399,7 +538,9 @@ function actionJoin_(body) {
     room.players.push({
       id: playerId,
       name: clean_(body.name, 40) || 'Jogador 2',
-      score: 0, submitted: false, answers: [], bonus: 0
+      score: 0, submitted: false, answers: [], bonus: 0,
+      deadline: 0, progress: {}, finished: false,
+      autoSubmitted: false, answersReceived: false
     });
     writeRoom_(sh, entry);
     return ok_({ code: room.code, playerId: playerId, state: publicState_(room) });
@@ -436,6 +577,71 @@ function actionStart_(body) {
   });
 }
 
+/**
+ * Progresso de um campo no relógio individual:
+ *   filled  -> +1s, uma vez por campo (teto: base + 1s por tema)
+ *   skipped -> -2s, uma vez por campo; depois não ganha +1s
+ * O primeiro progress de cada campo é o que vale (filled depois de
+ * skipped não ganha, skipped depois de filled não perde). Se a
+ * penalidade levar o deadline para agora/passado, o jogador fica
+ * encerrado/enviado na hora, sem travar o outro.
+ * O payload do contrato não traz a palavra; se o cliente mandar
+ * "answer" junto, o servidor confere a letra antes de dar o +1s.
+ */
+function actionProgress_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    var pi = playerIndex_(room, body.playerId);
+    if (pi === -1) return err_('Você não está nesta sala.');
+    var player = room.players[pi];
+    ensurePlayerClock_(room, player);
+
+    var changed = tick_(room); // relógio pode encerrar alguém antes
+    function done(applied, deltaMs, note) {
+      if (changed) writeRoom_(sh, entry);
+      var extra = { applied: applied, deltaMs: deltaMs, state: publicState_(room) };
+      if (note) extra.note = note;
+      return ok_(extra);
+    }
+
+    if (!timeBonusOn_(room)) return done(false, 0, 'regra-desligada');
+    if (room.phase !== 'playing' || player.submitted || player.finished) {
+      return done(false, 0, 'fora-de-jogo');
+    }
+    var ti = clampInt_(body.themeIdx, -1, 999, -1);
+    if (ti < 0 || ti >= (room.themes || []).length) {
+      return err_('Tema não encontrado.');
+    }
+    if (body.kind !== 'filled' && body.kind !== 'skipped') {
+      return err_('Progresso desconhecido.');
+    }
+    if (player.progress[ti]) return done(false, 0, 'ja-contado');
+    if (body.kind === 'filled' && body.answer != null &&
+        !startsWithLetter_(clean_(body.answer, 40), room.letter)) {
+      return done(false, 0, 'letra-errada'); // pode corrigir e ganhar depois
+    }
+
+    var now = Date.now();
+    var before = player.deadline || room.deadline || now;
+    player.progress[ti] = body.kind;
+    changed = true;
+    if (body.kind === 'filled') {
+      player.deadline = Math.min(deadlineCap_(room), before + FILLED_BONUS_MS);
+    } else {
+      player.deadline = before - SKIPPED_PENALTY_MS;
+      if (player.deadline <= now) {
+        player.deadline = now; // nunca fica no passado sem encerrar
+        finishPlayerByClock_(room, player, now);
+      }
+    }
+    syncRoomDeadline_(room);
+    maybeReveal_(room, now);
+    return done(true, player.deadline - before);
+  });
+}
+
 function actionSubmit_(body) {
   return withLock_(function (sh, rooms) {
     var entry = findRoom_(rooms, body.code);
@@ -444,10 +650,16 @@ function actionSubmit_(body) {
     var pi = playerIndex_(room, body.playerId);
     if (pi === -1) return err_('Você não está nesta sala.');
     var player = room.players[pi];
+    ensurePlayerClock_(room, player);
 
-    // envio repetido ou atrasado (rodada já em conferência): não sobrescreve
-    if (player.submitted || (room.phase !== 'playing' && room.phase !== 'closing')) {
-      if (tick_(room)) writeRoom_(sh, entry);
+    // relógio primeiro: quem passou do próprio deadline já fica
+    // encerrado/enviado; o envio automático dele ainda pode chegar
+    // dentro da tolerância para preencher as respostas.
+    var changed = tick_(room);
+    var awaitingAutoAnswers = player.autoSubmitted && !player.answersReceived;
+    if ((player.submitted && !awaitingAutoAnswers) ||
+        (room.phase !== 'playing' && room.phase !== 'closing')) {
+      if (changed) writeRoom_(sh, entry);
       return ok_({ state: publicState_(room) });
     }
 
@@ -458,23 +670,26 @@ function actionSubmit_(body) {
     });
     player.answers = answers;
     player.submitted = true;
+    player.finished = true;
+    player.answersReceived = true;
+    player.autoSubmitted = false;
 
     var allFilled = answers.every(function (a) { return !!a; });
-    if (body.stop && room.phase === 'playing' && !room.stopBy) {
+    var stopInTime = timeBonusOn_(room)
+      ? now < player.deadline : now < room.deadline;
+    if (body.stop && room.phase === 'playing' && !room.stopBy &&
+        (stopInTime || !timeBonusOn_(room))) {
       room.stopBy = player.id;
-      // bônus igual ao modo local: STOP + tudo preenchido + dentro do tempo
-      player.bonus = (allFilled && now < room.deadline) ? 5 : 0;
+      // bônus igual ao modo local: STOP + tudo preenchido + dentro
+      // do tempo de quem apertou (individual se a regra estiver
+      // ligada; o da sala no comportamento clássico)
+      player.bonus = (allFilled && stopInTime) ? 5 : 0;
       room.phase = 'closing';
       room.closingUntil = now + CLOSING_MS;
     }
 
-    var everyone = room.players.every(function (p) { return p.submitted; });
-    if (everyone) {
-      room.phase = 'reveal';
-      room.closingUntil = 0;
-    } else {
-      tick_(room); // ex.: envio chegou depois da janela do closing
-    }
+    if (!maybeReveal_(room, now)) tick_(room);
+    syncRoomDeadline_(room);
     writeRoom_(sh, entry);
     return ok_({ state: publicState_(room) });
   });
@@ -571,6 +786,7 @@ function doPost(e) {
       case 'join': return actionJoin_(body);
       case 'start': return actionStart_(body);
       case 'submit': return actionSubmit_(body);
+      case 'progress': return actionProgress_(body);
       case 'veto': return actionVeto_(body);
       case 'next': return actionNext_(body);
       case 'state': return actionState_(body.code, body.playerId);

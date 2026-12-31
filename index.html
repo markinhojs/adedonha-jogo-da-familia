@@ -162,6 +162,31 @@
       .answer-card input::placeholder{color:var(--muted);font-weight:700;text-transform:none}
       .answer-card.filled{border-color:var(--teal)}
       .answer-card.wrong{border-color:var(--coral)}
+      .answer-row{display:flex;gap:8px}
+      .answer-row input{flex:1;min-width:0}
+      .skip-btn{flex:0 0 auto;min-height:54px;padding:6px 14px;border-radius:13px;border:2px solid var(--coral);
+        background:color-mix(in srgb,var(--coral) 10%,var(--surface));color:var(--red);
+        font-weight:900;font-size:.95rem;white-space:nowrap}
+      .skip-btn:active{transform:translateY(2px)}
+      .answer-card.skipped{border-style:dashed;background:var(--surface2);opacity:.75}
+      .answer-card.skipped input{color:var(--muted);text-decoration:line-through}
+      .answer-card label .status.skipped-note{color:var(--red)}
+      .timer-wrap{position:relative;flex:0 0 auto}
+      .timer-num.gain{color:var(--green)}
+      .timer-num.lose{color:var(--red)}
+      .time-delta{position:absolute;right:2px;top:-16px;z-index:30;pointer-events:none;
+        font-family:"Fredoka",sans-serif;font-weight:700;font-size:1.3rem;line-height:1;
+        text-shadow:0 2px 0 var(--surface),0 0 8px var(--surface);
+        animation:delta-float 1.15s ease-out forwards}
+      .time-delta.plus{color:var(--green)}
+      .time-delta.minus{color:var(--red)}
+      @keyframes delta-float{
+        0%{opacity:0;transform:translateY(10px) scale(.75)}
+        18%{opacity:1;transform:translateY(0) scale(1.18)}
+        38%{opacity:1;transform:translateY(-6px) scale(1)}
+        100%{opacity:0;transform:translateY(-30px) scale(1)}
+      }
+      @media (prefers-reduced-motion: reduce){.time-delta{animation:none}}
 
       .stop-bar{position:sticky;bottom:0;z-index:20;padding:12px 0 calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--bg) 92%,transparent) 32%)}
       .stop-btn{display:block;width:100%;min-height:68px;border:0;border-radius:20px;background:var(--coral);color:#fff;font-family:"Fredoka",sans-serif;font-weight:700;font-size:1.7rem;letter-spacing:.06em;box-shadow:0 7px 0 var(--coral-dark);padding:10px 16px}
@@ -361,7 +386,7 @@
           <div class="host-actions">
             <button type="button" class="listen-btn" id="listen-rules">Ouvir regras</button>
           </div>
-          <p style="margin-top:12px"><b>Letra sorteada · temas na tela · STOP!</b></p>
+          <p style="margin-top:12px"><b>Letra sorteada · temas na tela · STOP!</b><br><span id="tempo-maluco-note">Tempo maluco: campo certo <b>+1s</b> · pular <b>−2s</b></span></p>
         </div>
 
         <div class="card">
@@ -462,6 +487,11 @@
             <button type="button" data-value="facil" aria-pressed="true">Sem K W X Y Z</button>
             <button type="button" data-value="todas" aria-pressed="false">Todas</button>
           </div>
+          <div class="opt-label">Tempo maluco +1/−2</div>
+          <div class="seg" id="seg-time-bonus" role="group" aria-label="Tempo maluco: campo certo ganha 1 segundo, pular perde 2">
+            <button type="button" data-value="ligado" aria-pressed="true">Ligado</button>
+            <button type="button" data-value="desligado" aria-pressed="false">Desligado</button>
+          </div>
         </div>
 
         <div id="local-start-wrap">
@@ -476,6 +506,7 @@
           <summary>Como joga</summary>
           <ol>
             <li>Sai <b>uma letra</b>. Escreva palavra real de cada tema, <b>com essa letra</b>.</li>
+            <li><b>Tempo maluco</b> ligado: campo certo <b>+1s</b>, pulou <b>−2s</b> e não volta.</li>
             <li>Completou tudo? <b>STOP!</b> e <b>+5</b>.</li>
             <li><b>Única 10 · repetida 5 · branco/errada 0.</b></li>
             <li>Duvidosa? A família toca <b>Não vale</b>.</li>
@@ -553,7 +584,7 @@
               <div class="who" id="play-who">Jogador</div>
               <div class="sub" id="play-sub">Tudo com B</div>
             </div>
-            <div class="timer-num" id="timer-num" aria-label="Tempo restante">1:30</div>
+            <div class="timer-wrap" id="timer-wrap"><div class="timer-num" id="timer-num" aria-label="Tempo restante">1:30</div></div>
           </div>
           <div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>
         </div>
@@ -668,11 +699,17 @@
         roundsTotal: 5,
         timeLimit: 90,
         hardLetters: false,
+        timeBonusRule: true,  // Tempo maluco: certo +1s, pular -2s
         round: 1,
         usedLetters: [],
         letter: "",
         turn: 0,
         answers: [],          // [playerIdx][themeIdx] = string
+        skippedAnswers: [],   // [playerIdx][themeIdx] = pulou (-2s)
+        fieldEarned: [],      // [themeIdx] da vez: já ganhou o +1s
+        fieldSkipped: [],     // [themeIdx] da vez: pulado, sem +1s depois
+        turnEnding: false,    // -2s zerou o relógio, encerrando a vez
+        turnFinished: false,
         bonuses: [],          // [playerIdx] = 0 | 5
         invalid: {},          // "themeIdx-playerIdx" -> true (family veto)
         history: [],          // {round, letter, scores:[], winnerName}
@@ -925,6 +962,9 @@
         if (!state.voice) { state.voice = true; updateVoiceButtons(); }
         speak("Família, regra rápida! Sai uma letra. " +
           "Escreve palavra real de cada tema, com essa letra. " +
+          (state.timeBonusRule
+            ? "Tempo maluco ligado: campo certo ganha um segundo. Pulou? Perde dois! "
+            : "") +
           "Completou tudo? STOP e mais cinco! " +
           "Única vale dez, repetida cinco. Duvidosa? A família decide. Bora jogar!",
           { force: true, bubbleId: "say-intro" });
@@ -1106,6 +1146,12 @@
       wireSeg("seg-rounds", function (v) { state.roundsTotal = parseInt(v, 10); });
       wireSeg("seg-time", function (v) { state.timeLimit = parseInt(v, 10); });
       wireSeg("seg-letters", function (v) { state.hardLetters = v === "todas"; });
+      wireSeg("seg-time-bonus", function (v) {
+        state.timeBonusRule = v === "ligado";
+        $("tempo-maluco-note").innerHTML = state.timeBonusRule
+          ? "Tempo maluco: campo certo <b>+1s</b> · pular <b>−2s</b>"
+          : "Tempo maluco desligado · jogo clássico";
+      });
       wireSeg("seg-theme-count", function (v) { state.themesPerRound = parseInt(v, 10); updateThemeNote(); });
       wireSeg("seg-theme-mode", function (v) {
         state.themeMode = v;
@@ -1241,7 +1287,8 @@
             $("draw-themes").innerHTML = state.themes.map(function (t) {
               return "<span>" + esc(themeLabel(t)) + " com " + finalLetter + "</span>";
             }).join("");
-            $("draw-turn-note").textContent = "Começa " + state.players[0].name + ". Sem espiar!";
+            $("draw-turn-note").textContent = "Começa " + state.players[0].name + "." +
+              (state.timeBonusRule ? " Certo +1s, pular −2s!" : " Sem espiar!");
             $("draw-btn").hidden = true;
             $("draw-after").hidden = false;
             state.drawing = false;
@@ -1254,6 +1301,7 @@
         state.maxPossible += state.themes.length * 10 + 5;
         state.turn = 0;
         state.answers = state.players.map(function () { return state.themes.map(function () { return ""; }); });
+        state.skippedAnswers = state.players.map(function () { return state.themes.map(function () { return false; }); });
         state.bonuses = state.players.map(function () { return 0; });
         state.invalid = {};
         sndClick();
@@ -1288,6 +1336,10 @@
         $("play-who").textContent = p.name;
         $("play-sub").textContent = roundTag() + " · com " + state.letter;
         state.stopArmed = false;
+        state.fieldEarned = state.themes.map(function () { return false; });
+        state.fieldSkipped = state.themes.map(function () { return false; });
+        state.turnEnding = false;
+        state.turnFinished = false;
 
         var form = $("answers-form");
         form.innerHTML = "";
@@ -1313,16 +1365,34 @@
             if (e.key === "Enter") {
               e.preventDefault();
               var next = $("answer-" + (ti + 1));
-              if (next) next.focus(); else input.blur();
+              if (next && !next.disabled) next.focus(); else input.blur();
             }
           });
+          var row = document.createElement("div");
+          row.className = "answer-row";
+          row.appendChild(input);
+          if (state.timeBonusRule) {
+            var skipBtn = document.createElement("button");
+            skipBtn.type = "button";
+            skipBtn.className = "skip-btn";
+            skipBtn.id = "skip-" + ti;
+            skipBtn.textContent = "Pular −2s";
+            skipBtn.setAttribute("aria-label", "Pular " + themeLabel(theme) + " e perder 2 segundos");
+            skipBtn.addEventListener("click", function () { skipLocalField(ti); });
+            row.appendChild(skipBtn);
+          }
           card.appendChild(label);
-          card.appendChild(input);
+          card.appendChild(row);
           form.appendChild(card);
         });
 
-        hostSay("say-play", "Valendo, " + p.name + "! Com " + state.letter + ". Olha o relógio!",
-          { speakText: "Valendo, " + p.name + "! Com " + state.letter + ". Olha o relógio!" });
+        if (state.timeBonusRule) {
+          hostSay("say-play", "Valendo, " + p.name + "! Certo +1s, pular −2s!",
+            { speakText: "Valendo, " + p.name + "! Com " + state.letter +
+              ". Campo certo ganha um segundo. Pular perde dois. Olha o relógio!" });
+        } else {
+          hostSay("say-play", "Valendo, " + p.name + "! Com " + state.letter + ". Olha o relógio!");
+        }
         showScreen("screen-play");
         updateStopButton();
         startTimer();
@@ -1338,40 +1408,129 @@
         var n = normalize(value);
         return n.length > 0 && n.charAt(0).toUpperCase() === state.letter;
       }
+      /* Tempo maluco: campo certo +1s (uma vez por campo), pular -2s.
+         Campo pulado fica marcado e não ganha o +1s depois. */
+      function showTimeDelta(wrapId, numId, deltaSec) {
+        var wrap = $(wrapId);
+        if (wrap) {
+          var badge = document.createElement("span");
+          badge.className = "time-delta " + (deltaSec > 0 ? "plus" : "minus");
+          badge.textContent = (deltaSec > 0 ? "+" : "−") + Math.abs(deltaSec) + "s";
+          badge.style.right = Math.round(Math.random() * 20) + "px";
+          badge.setAttribute("aria-hidden", "true");
+          wrap.appendChild(badge);
+          setTimeout(function () { badge.remove(); }, 1250);
+        }
+        var num = $(numId);
+        if (num) {
+          num.classList.remove("gain", "lose");
+          void num.offsetWidth;
+          num.classList.add(deltaSec > 0 ? "gain" : "lose");
+          setTimeout(function () { num.classList.remove("gain", "lose"); }, 650);
+        }
+      }
+      function adjustLocalDeadline(deltaSec) {
+        state.deadline += deltaSec * 1000;
+        showTimeDelta("timer-wrap", "timer-num", deltaSec);
+        paintTimer(Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)));
+      }
       function updateAnswerState(ti) {
         var value = answerValue(ti);
         var card = $("answer-card-" + ti);
         var status = $("answer-status-" + ti);
+        var skipBtn = $("skip-" + ti);
+        if (state.fieldSkipped[ti]) {
+          card.classList.add("skipped");
+          status.className = "status skipped-note";
+          status.textContent = "pulado −2s";
+          if (skipBtn) skipBtn.hidden = true;
+          return;
+        }
         card.classList.remove("filled", "wrong");
         status.className = "status";
         if (!value) {
-          status.textContent = "";
+          status.textContent = state.fieldEarned[ti] ? "+1s ganho" : "";
+          if (state.fieldEarned[ti]) status.classList.add("ok");
         } else if (startsWithLetter(value)) {
           card.classList.add("filled");
           status.classList.add("ok");
-          status.textContent = "✓ vale";
+          if (state.timeBonusRule && !state.fieldEarned[ti] && !state.turnEnding && !state.turnFinished) {
+            state.fieldEarned[ti] = true;
+            adjustLocalDeadline(1);
+            tone(1046, 0.1, 0, "triangle", 0.1);
+            tone(1318, 0.14, 0.07, "triangle", 0.1);
+          }
+          status.textContent = state.timeBonusRule ? "✓ vale +1s" : "✓ vale";
         } else {
           card.classList.add("wrong");
           status.classList.add("bad");
           status.textContent = "começa com " + state.letter + "!";
         }
+        if (skipBtn) skipBtn.hidden = !!value || state.fieldEarned[ti];
         state.stopArmed = false;
         updateStopButton();
+      }
+      function skipLocalField(ti) {
+        if (!state.timeBonusRule || state.fieldSkipped[ti] || state.fieldEarned[ti] ||
+            answerValue(ti) || state.turnEnding || state.turnFinished) return;
+        state.fieldSkipped[ti] = true;
+        var input = $("answer-" + ti);
+        input.value = "";
+        input.disabled = true;
+        input.placeholder = "Pulado";
+        $("answer-card-" + ti).classList.add("skipped");
+        var status = $("answer-status-" + ti);
+        status.className = "status skipped-note";
+        status.textContent = "pulado −2s";
+        var skipBtn = $("skip-" + ti);
+        if (skipBtn) skipBtn.hidden = true;
+        tone(392, 0.14, 0, "triangle", 0.1);
+        tone(294, 0.18, 0.09, "triangle", 0.1);
+        adjustLocalDeadline(-2);
+        state.stopArmed = false;
+        updateStopButton();
+        if (state.deadline <= Date.now()) {
+          // -2s zerou o relógio: encerra a vez deste jogador
+          state.deadline = Date.now();
+          paintTimer(0);
+          state.turnEnding = true;
+          stopTimer();
+          state.themes.forEach(function (_, i) {
+            var el = $("answer-" + i);
+            if (el) el.disabled = true;
+            var sb = $("skip-" + i);
+            if (sb) sb.hidden = true;
+          });
+          setTimeout(function () { finishTurn(false); }, 750);
+          return;
+        }
+        for (var i = ti + 1; i < state.themes.length; i++) {
+          var next = $("answer-" + i);
+          if (next && !next.disabled) { next.focus(); break; }
+        }
       }
       function filledCount() {
         var n = 0;
         state.themes.forEach(function (_, ti) { if (answerValue(ti)) n++; });
         return n;
       }
+      function skippedCount() {
+        return state.fieldSkipped.filter(Boolean).length;
+      }
       function updateStopButton() {
         var btn = $("stop-btn");
         var filled = filledCount();
+        var skipped = skippedCount();
         var total = state.themes.length;
         btn.classList.toggle("confirm", state.stopArmed);
         if (state.stopArmed) {
-          btn.innerHTML = "Parar assim?<small>Faltam " + (total - filled) + " · toque de novo</small>";
+          btn.innerHTML = "Parar assim?<small>Faltam " + (total - filled - skipped) + " · toque de novo</small>";
         } else if (filled === total) {
           btn.innerHTML = "STOP!<small>Tudo pronto · +5!</small>";
+        } else if (filled + skipped === total) {
+          btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · " + skipped + (skipped === 1 ? " pulado" : " pulados") + "</small>";
+        } else if (state.timeBonusRule) {
+          btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · certo +1s · pular −2s</small>";
         } else {
           btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · complete: +5</small>";
         }
@@ -1405,15 +1564,16 @@
         var low = remaining <= 10;
         num.classList.toggle("low", low);
         fill.classList.toggle("low", low);
-        fill.style.width = Math.max(0, remaining / state.timeLimit * 100) + "%";
+        fill.style.width = Math.min(100, Math.max(0, remaining / Math.max(state.timeLimit, remaining) * 100)) + "%";
       }
       function stopTimer() {
         if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
       }
 
       $("stop-btn").addEventListener("click", function () {
-        var filled = filledCount();
-        if (filled < state.themes.length && !state.stopArmed) {
+        if (state.turnEnding || state.turnFinished) return;
+        var resolved = filledCount() + skippedCount();
+        if (resolved < state.themes.length && !state.stopArmed) {
           state.stopArmed = true;
           sndClick();
           updateStopButton();
@@ -1423,11 +1583,16 @@
       });
 
       function finishTurn(pressedStop) {
+        if (state.turnFinished) return;
+        state.turnFinished = true;
         stopTimer();
         var allFilled = true;
         state.themes.forEach(function (_, ti) {
           var v = answerValue(ti);
           state.answers[state.turn][ti] = v;
+          if (state.skippedAnswers[state.turn]) {
+            state.skippedAnswers[state.turn][ti] = !!state.fieldSkipped[ti];
+          }
           if (!v) allFilled = false;
         });
         var timeLeft = state.deadline - Date.now();
@@ -1472,7 +1637,8 @@
             var raw = state.answers[pi][ti];
             var pts = 0, reason = "";
             if (!raw) {
-              reason = "em branco";
+              reason = (state.skippedAnswers[pi] && state.skippedAnswers[pi][ti])
+                ? "pulado −2s" : "em branco";
             } else if (!startsWithLetter(raw)) {
               reason = "letra errada";
             } else if (state.invalid[ti + "-" + pi]) {
@@ -1539,7 +1705,8 @@
             var html =
               '<span class="who-line"><span class="avatar" style="background:' + p.color + '">' + esc(initial(p.name)) + "</span>" +
               "<span>" + esc(p.name) + "</span></span>" +
-              '<span class="' + wordCls + '">' + (raw ? esc(raw) : "— em branco") + "</span>" +
+              '<span class="' + wordCls + '">' + (raw ? esc(raw)
+                : (state.skippedAnswers[pi] && state.skippedAnswers[pi][ti] ? "— pulado" : "— em branco")) + "</span>" +
               '<span class="ans-reason">' + esc(result.reasons[ti][pi]) + "</span>" +
               '<span class="pts-badge p' + pts + '">+' + pts + "</span>";
             row.innerHTML = html;
@@ -1742,14 +1909,23 @@
 
          Contrato esperado do backend (JSON):
          POST {action:"create", name, settings:{rounds,timeLimit,
-               themeMode,themesPerRound,hardLetters,themes,randomBank,
-               paperThemes}}
+               themeMode,themesPerRound,hardLetters,timeBonusRule,
+               themes,randomBank,paperThemes}}
               -> {ok, code, playerId, state}
          POST {action:"join", code, name} -> {ok, playerId, state}
          GET  ?action=state&code=XXXX&playerId=ID -> {ok, state}
          POST {action:"start", code, playerId}   (só o anfitrião;
-              servidor sorteia letra/temas, grava startAt e deadline)
-         POST {action:"submit", code, playerId, answers, stop}
+              servidor sorteia letra/temas, grava startAt, deadline
+              geral e players[].deadline individual de cada jogador)
+         POST {action:"progress", code, playerId, themeIdx,
+               kind:"filled"|"skipped"}
+              (Tempo maluco, só se settings.timeBonusRule ligado:
+              servidor ajusta SÓ o deadline daquele jogador —
+              filled +1s uma vez por campo, skipped -2s e o campo
+              fica pulado, sem +1s depois; deadline nunca fica no
+              passado sem encerrar a rodada daquele jogador.
+              Devolve {ok, state} com players[].deadline atualizado)
+         POST {action:"submit", code, playerId, answers, skipped, stop}
               (stop=true encerra para os dois: fase "closing" com
               alguns segundos para o outro enviar o que escreveu;
               depois fase "reveal" com as respostas dos dois)
@@ -1758,9 +1934,13 @@
               soma os pontos da rodada e avança ou encerra)
          state = {code, phase:"lobby|playing|closing|reveal|final",
                   round, roundsTotal, letter, themes, deadline,
-                  serverNow, hostId, maxPossible, invalid:{},
-                  players:[{id,name,score,submitted,answers,bonus}],
+                  timeBonusRule, serverNow, hostId, maxPossible,
+                  invalid:{},
+                  players:[{id,name,score,submitted,answers,skipped,
+                            bonus,deadline}],
                   history:[{round,letter,scores,winnerName}]}
+         players[].deadline é o relógio individual (Tempo maluco);
+         sem ele, o cliente usa o deadline geral da rodada.
          Respostas só vêm no state nas fases reveal/final (escondidas
          durante a rodada). O placar é o do servidor, igual nos dois.
          ============================================================ */
@@ -1770,8 +1950,21 @@
       var online = {
         code: "", playerId: "", isHost: false, state: null,
         pollId: null, timerId: null, submittedRound: 0,
-        renderedKey: "", serverOffset: 0, busy: false
+        renderedKey: "", serverOffset: 0, busy: false,
+        fieldEarned: {}, fieldSkipped: {}, ending: false,
+        myDeadline: 0, serverDeadlineSeen: 0, totalMs: 0, lastTickSec: -1
       };
+      function onlineTimeBonus(st) {
+        if (st && typeof st.timeBonusRule === "boolean") return st.timeBonusRule;
+        if (st && st.settings && typeof st.settings.timeBonusRule === "boolean") {
+          return st.settings.timeBonusRule;
+        }
+        return state.timeBonusRule;
+      }
+      function onlineMyServerDeadline(st) {
+        var me = (st.players || []).filter(function (p) { return p.id === online.playerId; })[0];
+        return (me && me.deadline) || st.deadline || 0;
+      }
 
       function onlineBanner() {
         var banner = $("online-banner");
@@ -1824,7 +2017,7 @@
         return {
           rounds: state.roundsTotal, timeLimit: state.timeLimit,
           themeMode: state.themeMode, themesPerRound: state.themesPerRound,
-          hardLetters: state.hardLetters,
+          hardLetters: state.hardLetters, timeBonusRule: state.timeBonusRule,
           themes: state.themeMode === "papel" ? PAPER_THEMES.slice()
             : state.themeMode === "escolho" ? selectedThemeList() : [],
           paperThemes: PAPER_THEMES.slice(), randomBank: RANDOM_BANK.slice()
@@ -1911,7 +2104,17 @@
           st.players.map(function (p) { return p.submitted ? "1" : "0"; }).join("") + "-" +
           JSON.stringify(st.invalid || {});
         if (st.phase === "playing" || st.phase === "closing") {
-          if (online.renderedKey !== "play-" + st.round) renderOnlinePlay(st);
+          var srvDeadline = onlineMyServerDeadline(st);
+          if (online.renderedKey !== "play-" + st.round) {
+            online.myDeadline = srvDeadline;
+            online.serverDeadlineSeen = srvDeadline;
+            renderOnlinePlay(st);
+          } else if (srvDeadline && srvDeadline !== online.serverDeadlineSeen) {
+            // servidor ajustou meu relógio individual (progress): ele manda
+            online.myDeadline = srvDeadline;
+            online.serverDeadlineSeen = srvDeadline;
+          }
+          // deadline igual ao já visto: mantém o ajuste otimista local
           if (st.phase === "closing" && online.submittedRound !== st.round) {
             hostSay("say-online", "STOP do parceiro! Enviando…",
               { force: true, speakText: "STOP do parceiro! Enviando!" });
@@ -1971,50 +2174,219 @@
         });
       }
 
+      function onlineAnswerValue(ti) {
+        var input = $("online-answer-" + ti);
+        return input ? input.value.trim() : "";
+      }
+      function onlineStartsWithLetter(value) {
+        var n = normalize(value);
+        return n.length > 0 && online.state &&
+          n.charAt(0).toUpperCase() === online.state.letter;
+      }
+      function sendOnlineProgress(ti, kind) {
+        if (!onlineTimeBonus(online.state)) return;
+        syncFetch({ action: "progress", code: online.code, playerId: online.playerId,
+                    themeIdx: ti, kind: kind })
+          .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
+          .catch(function () { /* ajuste otimista local segue valendo */ });
+      }
+      function paintOnlineTimer() {
+        var num = $("online-timer"), fill = $("online-timer-fill");
+        if (!num || !fill) return 0;
+        var nowServer = Date.now() + online.serverOffset;
+        var remainingMs = Math.max(0, online.myDeadline - nowServer);
+        var remaining = Math.ceil(remainingMs / 1000);
+        num.textContent = fmtTime(remaining);
+        num.classList.toggle("low", remaining <= 10);
+        fill.classList.toggle("low", remaining <= 10);
+        fill.style.width = Math.min(100, Math.max(0,
+          remainingMs / Math.max(1000, online.totalMs) * 100)) + "%";
+        return remaining;
+      }
+      function adjustOnlineDeadline(deltaSec) {
+        online.myDeadline += deltaSec * 1000;
+        online.totalMs = Math.max(1000, online.totalMs + deltaSec * 1000);
+        showTimeDelta("online-timer-wrap", "online-timer", deltaSec);
+        paintOnlineTimer();
+      }
+      function updateOnlineStopButton() {
+        var btn = $("online-stop"), st = online.state;
+        if (!btn || !st) return;
+        var filled = 0, skipped = 0;
+        st.themes.forEach(function (_, ti) {
+          if (onlineAnswerValue(ti)) filled++;
+          if (online.fieldSkipped[ti]) skipped++;
+        });
+        var total = st.themes.length;
+        if (filled === total) {
+          btn.innerHTML = "STOP!<small>Tudo pronto · +5 · encerra pros dois</small>";
+        } else if (filled + skipped === total) {
+          btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · " + skipped +
+            (skipped === 1 ? " pulado" : " pulados") + " · encerra pros dois</small>";
+        } else if (onlineTimeBonus(st)) {
+          btn.innerHTML = "STOP!<small>" + filled + "/" + total +
+            " · certo +1s · pular −2s · encerra pros dois</small>";
+        } else {
+          btn.innerHTML = "STOP!<small>Encerra pros dois</small>";
+        }
+      }
+      function updateOnlineAnswerState(ti) {
+        var st = online.state;
+        var value = onlineAnswerValue(ti);
+        var card = $("online-answer-card-" + ti);
+        var status = $("online-answer-status-" + ti);
+        var skipBtn = $("online-skip-" + ti);
+        if (!card || !status) return;
+        if (online.fieldSkipped[ti]) {
+          card.classList.add("skipped");
+          status.className = "status skipped-note";
+          status.textContent = "pulado −2s";
+          if (skipBtn) skipBtn.hidden = true;
+          return;
+        }
+        card.classList.remove("filled", "wrong");
+        status.className = "status";
+        if (!value) {
+          status.textContent = online.fieldEarned[ti] ? "+1s ganho" : "";
+          if (online.fieldEarned[ti]) status.classList.add("ok");
+        } else if (onlineStartsWithLetter(value)) {
+          card.classList.add("filled");
+          status.classList.add("ok");
+          if (onlineTimeBonus(st) && !online.fieldEarned[ti] && !online.ending &&
+              online.submittedRound !== st.round) {
+            online.fieldEarned[ti] = true;
+            adjustOnlineDeadline(1);
+            tone(1046, 0.1, 0, "triangle", 0.1);
+            tone(1318, 0.14, 0.07, "triangle", 0.1);
+            sendOnlineProgress(ti, "filled");
+          }
+          status.textContent = onlineTimeBonus(st) ? "✓ vale +1s" : "✓ vale";
+        } else {
+          card.classList.add("wrong");
+          status.classList.add("bad");
+          status.textContent = "começa com " + st.letter + "!";
+        }
+        if (skipBtn) skipBtn.hidden = !!value || !!online.fieldEarned[ti];
+        updateOnlineStopButton();
+      }
+      function skipOnlineField(ti) {
+        var st = online.state;
+        if (!st || !onlineTimeBonus(st) || online.fieldSkipped[ti] ||
+            online.fieldEarned[ti] || onlineAnswerValue(ti) || online.ending ||
+            online.submittedRound === st.round) return;
+        online.fieldSkipped[ti] = true;
+        var input = $("online-answer-" + ti);
+        input.value = "";
+        input.disabled = true;
+        input.placeholder = "Pulado";
+        $("online-answer-card-" + ti).classList.add("skipped");
+        var status = $("online-answer-status-" + ti);
+        status.className = "status skipped-note";
+        status.textContent = "pulado −2s";
+        var skipBtn = $("online-skip-" + ti);
+        if (skipBtn) skipBtn.hidden = true;
+        tone(392, 0.14, 0, "triangle", 0.1);
+        tone(294, 0.18, 0.09, "triangle", 0.1);
+        adjustOnlineDeadline(-2);
+        sendOnlineProgress(ti, "skipped");
+        updateOnlineStopButton();
+        if (online.myDeadline <= Date.now() + online.serverOffset) {
+          // -2s zerou meu relógio: encerra a minha rodada (sem STOP pros dois)
+          online.myDeadline = Date.now() + online.serverOffset;
+          paintOnlineTimer();
+          online.ending = true;
+          st.themes.forEach(function (_, i) {
+            var el = $("online-answer-" + i);
+            if (el) el.disabled = true;
+            var sb = $("online-skip-" + i);
+            if (sb) sb.hidden = true;
+          });
+          setTimeout(function () { submitOnline(false); }, 750);
+          return;
+        }
+        for (var i = ti + 1; i < st.themes.length; i++) {
+          var next = $("online-answer-" + i);
+          if (next && !next.disabled) { next.focus(); break; }
+        }
+      }
       function renderOnlinePlay(st) {
         online.renderedKey = "play-" + st.round;
+        online.fieldEarned = {};
+        online.fieldSkipped = {};
+        online.ending = false;
+        online.lastTickSec = -1;
+        var bonus = onlineTimeBonus(st);
         var me = st.players.filter(function (p) { return p.id === online.playerId; })[0];
-        hostSay("say-online", "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + ". STOP encerra pros dois!",
-          { speakText: "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + ". STOP encerra pros dois!" });
+        hostSay("say-online", "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter +
+            (bonus ? ". Certo +1s, pular −2s!" : ". STOP encerra pros dois!"),
+          { speakText: "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + "." +
+            (bonus ? " Campo certo ganha um segundo. Pular perde dois." : "") +
+            " STOP encerra pros dois!" });
         var html = '<div class="play-head"><div class="play-top">' +
           '<div class="play-letter">' + esc(st.letter) + "</div>" +
           '<div class="play-who"><div class="who">Tudo com ' + esc(st.letter) + "</div>" +
-          '<div class="sub">Sem espiar!</div></div>' +
-          '<div class="timer-num" id="online-timer">--</div></div>' +
+          '<div class="sub">' + (bonus ? "Seu relógio: certo +1s · pular −2s" : "Sem espiar!") + "</div></div>" +
+          '<div class="timer-wrap" id="online-timer-wrap"><div class="timer-num" id="online-timer">--</div></div></div>' +
           '<div class="timer-bar"><div class="timer-fill" id="online-timer-fill"></div></div></div>' +
           '<form id="online-answers" autocomplete="off">';
         st.themes.forEach(function (theme, ti) {
-          html += '<div class="answer-card"><label for="online-answer-' + ti + '"><span>' +
-            esc(themeLabel(theme)) + " com " + esc(st.letter) + "</span></label>" +
+          html += '<div class="answer-card" id="online-answer-card-' + ti + '">' +
+            '<label for="online-answer-' + ti + '"><span>' +
+            esc(themeLabel(theme)) + " com " + esc(st.letter) + '</span>' +
+            '<span class="status" id="online-answer-status-' + ti + '"></span></label>' +
+            '<div class="answer-row">' +
             '<input id="online-answer-' + ti + '" type="text" maxlength="40" autocapitalize="words" ' +
             'autocomplete="off" autocorrect="off" placeholder="' + esc(themeLabel(theme)) +
-            " com " + esc(st.letter) + '…" /></div>';
+            " com " + esc(st.letter) + '…" />' +
+            (bonus ? '<button type="button" class="skip-btn" id="online-skip-' + ti +
+              '" aria-label="Pular ' + esc(themeLabel(theme)) +
+              ' e perder 2 segundos">Pular −2s</button>' : "") +
+            "</div></div>";
         });
         html += '</form><div class="stop-bar"><button type="button" class="stop-btn" id="online-stop">STOP!' +
           "<small>Encerra pros dois</small></button></div>";
         $("online-body").innerHTML = html;
-        $("online-stop").addEventListener("click", function () { submitOnline(true); });
-        var totalMs = Math.max(1000, st.deadline - (st.startAt || st.deadline - state.timeLimit * 1000));
+        st.themes.forEach(function (_, ti) {
+          var input = $("online-answer-" + ti);
+          input.addEventListener("input", function () { updateOnlineAnswerState(ti); });
+          input.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              var next = $("online-answer-" + (ti + 1));
+              if (next && !next.disabled) next.focus(); else input.blur();
+            }
+          });
+          var skipBtn = $("online-skip-" + ti);
+          if (skipBtn) skipBtn.addEventListener("click", function () { skipOnlineField(ti); });
+        });
+        $("online-stop").addEventListener("click", function () {
+          if (!online.ending) submitOnline(true);
+        });
+        updateOnlineStopButton();
+        online.totalMs = Math.max(1000,
+          online.myDeadline - (st.startAt || online.myDeadline - state.timeLimit * 1000));
+        paintOnlineTimer();
         if (online.timerId) clearInterval(online.timerId);
         online.timerId = setInterval(function () {
-          var nowServer = Date.now() + online.serverOffset;
-          var remaining = Math.max(0, Math.ceil((st.deadline - nowServer) / 1000));
-          var num = $("online-timer"), fill = $("online-timer-fill");
-          if (!num) { clearInterval(online.timerId); online.timerId = null; return; }
-          num.textContent = fmtTime(remaining);
-          num.classList.toggle("low", remaining <= 10);
-          fill.classList.toggle("low", remaining <= 10);
-          fill.style.width = Math.max(0, (st.deadline - nowServer) / totalMs * 100) + "%";
-          if (remaining <= 5 && remaining > 0) sndTick();
-          if (remaining <= 0 && online.submittedRound !== st.round) submitOnline(false);
+          var cur = online.state;
+          if (!cur || !$("online-timer")) {
+            clearInterval(online.timerId); online.timerId = null; return;
+          }
+          var remaining = paintOnlineTimer();
+          if (remaining <= 5 && remaining > 0 && remaining !== online.lastTickSec) {
+            online.lastTickSec = remaining;
+            sndTick();
+          }
+          if (remaining <= 0 && !online.ending && online.submittedRound !== cur.round) {
+            submitOnline(false);
+          }
         }, 250);
+        var first = $("online-answer-0");
+        if (first) setTimeout(function () { first.focus(); }, 60);
       }
       function collectOnlineAnswers() {
         var st = online.state;
-        return st.themes.map(function (_, ti) {
-          var input = $("online-answer-" + ti);
-          return input ? input.value.trim() : "";
-        });
+        return st.themes.map(function (_, ti) { return onlineAnswerValue(ti); });
       }
       function submitOnline(stop) {
         var st = online.state;
@@ -2022,7 +2394,9 @@
         online.submittedRound = st.round;
         if (stop) { sndStop(); sndApplause(); }
         syncFetch({ action: "submit", code: online.code, playerId: online.playerId,
-                    answers: collectOnlineAnswers(), stop: !!stop })
+                    answers: collectOnlineAnswers(),
+                    skipped: st.themes.map(function (_, ti) { return !!online.fieldSkipped[ti]; }),
+                    stop: !!stop })
           .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
           .catch(function () {
             hostSay("say-online", "Não enviou… tentando de novo!", { silent: true });
@@ -2033,9 +2407,13 @@
       function onlineScores(st) {
         var savedLetter = state.letter, savedThemes = state.themes,
             savedAnswers = state.answers, savedBonuses = state.bonuses,
-            savedInvalid = state.invalid, savedPlayers = state.players;
+            savedInvalid = state.invalid, savedPlayers = state.players,
+            savedSkipped = state.skippedAnswers;
         state.letter = st.letter; state.themes = st.themes;
         state.answers = st.players.map(function (p) { return p.answers || st.themes.map(function () { return ""; }); });
+        state.skippedAnswers = st.players.map(function (p) {
+          return p.skipped || st.themes.map(function () { return false; });
+        });
         state.bonuses = st.players.map(function (p) { return p.bonus || 0; });
         state.invalid = st.invalid || {};
         state.players = st.players;
@@ -2043,6 +2421,7 @@
         state.letter = savedLetter; state.themes = savedThemes;
         state.answers = savedAnswers; state.bonuses = savedBonuses;
         state.invalid = savedInvalid; state.players = savedPlayers;
+        state.skippedAnswers = savedSkipped;
         return result;
       }
       function renderOnlineReveal(st) {
@@ -2068,7 +2447,8 @@
               (vetoed || (raw && normalize(raw).charAt(0).toUpperCase() !== st.letter) ? " struck" : "");
             html += '<div class="ans-cell"><span class="who-line"><span class="avatar" style="background:' +
               COLORS[pi % COLORS.length] + '">' + esc(initial(p.name)) + "</span><span>" + esc(p.name) + "</span></span>" +
-              '<span class="' + wordCls + '">' + (raw ? esc(raw) : "— em branco") + "</span>" +
+              '<span class="' + wordCls + '">' + (raw ? esc(raw)
+                : ((p.skipped || [])[ti] ? "— pulado" : "— em branco")) + "</span>" +
               '<span class="ans-reason">' + esc(result.reasons[ti][pi]) + "</span>" +
               '<span class="pts-badge p' + pts + '">+' + pts + "</span>";
             if (raw && normalize(raw).charAt(0).toUpperCase() === st.letter) {
