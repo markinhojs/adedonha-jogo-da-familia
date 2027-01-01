@@ -1,7 +1,8 @@
 /**
  * Adedonha — Jogo da Família (backend do modo online)
  * ---------------------------------------------------
- * Sincroniza os dois celulares por polling, no mesmo padrão já usado
+ * Sincroniza os celulares dos jogadores (sala online de até 8) por
+ * polling, no mesmo padrão já usado
  * no Controle de Chegada da SECOSE: planilha Google privada + Apps Script.
  *
  * Como ligar (uma vez só):
@@ -49,7 +50,11 @@
  *     para clientes antigos não encerrarem a rodada cedo demais.
  *     Quando o tempo de um jogador acaba, ele fica encerrado/
  *     enviado com o que tiver (janela curta de tolerância para o
- *     envio automático das respostas chegar), sem travar o outro;
+ *     envio automático das respostas chegar), sem travar os demais;
+ *   - sala online de até 8 jogadores: join no lobby até lotar
+ *     (9º recebe erro de sala cheia), start exige pelo menos 2 e
+ *     a pontuação compara todos (única entre todos = 10,
+ *     repetida por 2 ou mais = 5);
  *   - maxPossible soma (temas x 10 + 5) a cada rodada iniciada;
  *   - respostas e bônus só aparecem no state em reveal/final.
  */
@@ -58,14 +63,14 @@ var SPREADSHEET_ID = ''; // vazio = planilha à qual o script está ligado
 var SHEET_NAME = 'Salas';
 var HEADERS = ['code', 'json', 'updated_at'];
 var APP_NAME = 'adedonha-jogo-da-familia';
-var APP_VERSION = 2;
+var APP_VERSION = 3;
 
-var CLOSING_MS = 8000;      // janela curta após o STOP para o outro enviar
+var CLOSING_MS = 8000;      // janela curta após o STOP para os demais enviarem
 var SUBMIT_GRACE_MS = 10000; // tolerância após o deadline p/ envio chegar
 var FILLED_BONUS_MS = 1000;  // +1s por campo preenchido com a letra
 var SKIPPED_PENALTY_MS = 2000; // -2s por campo pulado
 var ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-var MAX_PLAYERS = 2;
+var MAX_PLAYERS = 8;
 
 var PAPER_THEMES = ['Nome', 'Objeto', 'Animal', 'Comida', 'CEP',
   'Minha sogra é', 'FSD', 'Cor', 'Parte do corpo humano'];
@@ -185,7 +190,7 @@ function findRoom_(rooms, code) {
   return null;
 }
 
-/** Roda fn(sh, rooms) com a trava do script, para dois celulares não se atropelarem. */
+/** Roda fn(sh, rooms) com a trava do script, para os celulares não se atropelarem. */
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -274,7 +279,7 @@ function ensurePlayerClock_(room, p) {
  * Deadline geral compatível: maior prazo entre os jogadores ainda
  * em jogo (ou entre todos, se ninguém estiver em jogo). Assim um
  * cliente antigo, que só lê state.deadline, não encerra a rodada
- * enquanto o parceiro ainda tem tempo individual.
+ * enquanto algum jogador ainda tem tempo individual.
  */
 function timeBonusOn_(room) {
   return !!(room.settings && room.settings.timeBonusRule);
@@ -367,7 +372,7 @@ function startRound_(room) {
 
 /**
  * Avança fases pelo relógio individual: quem passou do próprio
- * deadline fica encerrado/enviado sem travar o outro; closing
+ * deadline fica encerrado/enviado sem travar os demais; closing
  * vencido vira reveal; playing vira reveal quando todos
  * enviaram/encerraram (respeitada a tolerância do envio
  * automático de quem o relógio encerrou).
@@ -449,6 +454,7 @@ function publicState_(room) {
     closingUntil: room.closingUntil || 0,
     serverNow: Date.now(),
     hostId: room.hostId,
+    maxPlayers: MAX_PLAYERS,
     maxPossible: room.maxPossible || 0,
     invalid: reveal ? (room.invalid || {}) : {},
     players: room.players.map(function (p) {
@@ -532,12 +538,12 @@ function actionJoin_(body) {
       return err_('Essa partida já começou. Peça um código de sala nova.');
     }
     if (room.players.length >= MAX_PLAYERS) {
-      return err_('Essa sala já tem dois jogadores.');
+      return err_('Sala cheia: já tem ' + MAX_PLAYERS + ' jogadores.');
     }
     var playerId = Utilities.getUuid();
     room.players.push({
       id: playerId,
-      name: clean_(body.name, 40) || 'Jogador 2',
+      name: clean_(body.name, 40) || ('Jogador ' + (room.players.length + 1)),
       score: 0, submitted: false, answers: [], bonus: 0,
       deadline: 0, progress: {}, finished: false,
       autoSubmitted: false, answersReceived: false
@@ -568,8 +574,8 @@ function actionStart_(body) {
       if (tick_(room)) writeRoom_(sh, entry);
       return ok_({ state: publicState_(room) });
     }
-    if (room.players.length < MAX_PLAYERS) {
-      return err_('Aguardando o parceiro entrar na sala.');
+    if (room.players.length < 2) {
+      return err_('Aguardando pelo menos mais um jogador entrar na sala.');
     }
     startRound_(room);
     writeRoom_(sh, entry);
@@ -584,7 +590,7 @@ function actionStart_(body) {
  * O primeiro progress de cada campo é o que vale (filled depois de
  * skipped não ganha, skipped depois de filled não perde). Se a
  * penalidade levar o deadline para agora/passado, o jogador fica
- * encerrado/enviado na hora, sem travar o outro.
+ * encerrado/enviado na hora, sem travar os demais.
  * O payload do contrato não traz a palavra; se o cliente mandar
  * "answer" junto, o servidor confere a letra antes de dar o +1s.
  */
@@ -742,7 +748,8 @@ function actionNext_(body) {
       round: room.round,
       letter: room.letter,
       scores: totals.slice(),
-      winnerName: winners.join(' e ')
+      winnerName: winners.join(' e '),
+      winnerNames: winners.slice()
     });
     if (room.round < room.roundsTotal) {
       room.round++;

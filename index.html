@@ -290,6 +290,31 @@
       .room-code{font-family:"Fredoka",sans-serif;font-weight:700;font-size:clamp(2.2rem,12vw,3.4rem);letter-spacing:.22em;text-align:center;background:var(--surface2);border:3px dashed var(--purple);border-radius:18px;padding:14px 8px 14px 20px;margin:12px 0;color:var(--purple)}
       .online-status{font-weight:800;color:var(--muted);line-height:1.5;margin-top:10px}
       .online-status.error{color:var(--red)}
+      .scoreboard.many{gap:6px}
+      .scoreboard.many .score-chip{padding:4px 12px 4px 5px;font-size:.94rem}
+      .scoreboard.many .score-chip .avatar{width:30px;height:30px;font-size:.88rem}
+      .scoreboard.many .score-chip .pts{font-size:1.15rem}
+      .lobby-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 10px}
+      .lobby-count{font-family:"Fredoka",sans-serif;font-weight:700;color:var(--purple);font-size:1.05rem}
+      .slot-dots{display:flex;gap:5px}
+      .slot-dots i{width:15px;height:15px;border-radius:50%;border:2px solid var(--line);background:var(--surface2)}
+      .host-badge,.you-badge{flex:0 0 auto;font-size:.78rem;font-weight:900;border-radius:999px;padding:4px 10px}
+      .host-badge{background:color-mix(in srgb,var(--yellow) 30%,var(--surface));border:2px solid var(--yellow);color:var(--ink)}
+      .you-badge{background:var(--chip);border:2px solid var(--line);color:var(--muted)}
+      .submitted-summary{font-weight:900;color:var(--purple);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+      .submitted-strip{background:var(--surface);border:2px solid var(--line);border-radius:18px;box-shadow:0 4px 0 rgba(28,33,69,.10);padding:12px 14px;margin-bottom:12px}
+      .submitted-strip h3{font-family:"Fredoka",sans-serif;font-weight:600;font-size:1rem;margin:0 0 9px}
+      .submitted-chips{display:flex;flex-wrap:wrap;gap:7px}
+      .submitted-chip{display:flex;align-items:center;gap:7px;border:2px solid var(--line);background:var(--surface2);border-radius:999px;padding:4px 12px 4px 5px;font-weight:900;font-size:.9rem;color:var(--muted)}
+      .submitted-chip .avatar{width:28px;height:28px;font-size:.82rem;border-width:2px}
+      .submitted-chip.done{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 14%,var(--surface));color:var(--ink)}
+      .submitted-chip .st{font-size:.8rem}
+      .submitted-chip.done .st{color:var(--green)}
+      .ans-list .ans-row{align-items:flex-start}
+      .ans-name{font-weight:900;font-size:.88rem;color:var(--muted)}
+      .ans-list .pts-badge{margin-top:2px}
+      @media(max-width:520px){.ans-list .vale-btn{margin-left:46px}}
+      .final-row .avatar{width:44px;height:44px;flex:0 0 auto}
 
       /* palco de TV */
       .stage-lights{position:fixed;top:0;left:0;right:0;height:16px;z-index:45;pointer-events:none;
@@ -393,13 +418,13 @@
           <h2>Como jogar?</h2>
           <div class="seg" id="seg-play-mode" role="group" aria-label="Modo de jogo">
             <button type="button" data-value="local" aria-pressed="true">Mesmo celular</button>
-            <button type="button" data-value="online" aria-pressed="false">Online</button>
+            <button type="button" data-value="online" aria-pressed="false">Online · até 8</button>
           </div>
         </div>
 
         <div class="card" id="online-card" hidden>
           <h2>Sala online</h2>
-          <p class="hint">Um cria, passa o código. STOP vale pros dois!</p>
+          <p class="hint">Um cria, passa o código. <b>Até 8 jogadores</b>, cada um no seu celular. STOP vale pra todo mundo!</p>
           <div class="online-banner" id="online-banner" role="status"></div>
           <div class="opt-label">Seu nome</div>
           <div class="online-row">
@@ -510,6 +535,7 @@
             <li>Completou tudo? <b>STOP!</b> e <b>+5</b>.</li>
             <li><b>Única 10 · repetida 5 · branco/errada 0.</b></li>
             <li>Duvidosa? A família toca <b>Não vale</b>.</li>
+            <li><b>Online:</b> sala pra <b>até 8 jogadores</b>. Única entre todos <b>10</b>, repetida <b>5</b>.</li>
           </ol>
         </details>
         <div class="audience" aria-hidden="true"></div>
@@ -650,7 +676,7 @@
     <script>
       "use strict";
 
-      var COLORS = ["#6c3ce9", "#ff5257", "#00a896", "#f59e0b", "#2563eb", "#db2777"];
+      var COLORS = ["#6c3ce9", "#ff5257", "#00a896", "#f59e0b", "#2563eb", "#db2777", "#0891b2", "#65a30d"];
       // Temas do papel da família, nesta ordem
       var PAPER_THEMES = ["Nome", "Objeto", "Animal", "Comida", "CEP", "Minha sogra é", "FSD", "Cor", "Parte do corpo humano"];
       var THEME_HINTS = {
@@ -1863,7 +1889,7 @@
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
         var pieces = [];
-        var palette = ["#6c3ce9", "#ff5257", "#ffc531", "#00a896", "#2563eb", "#db2777"];
+        var palette = COLORS.concat(["#ffc531"]);
         for (var i = 0; i < 140; i++) {
           pieces.push({
             x: Math.random() * canvas.width,
@@ -1926,9 +1952,9 @@
               passado sem encerrar a rodada daquele jogador.
               Devolve {ok, state} com players[].deadline atualizado)
          POST {action:"submit", code, playerId, answers, skipped, stop}
-              (stop=true encerra para os dois: fase "closing" com
-              alguns segundos para o outro enviar o que escreveu;
-              depois fase "reveal" com as respostas dos dois)
+              (stop=true encerra pra todo mundo: fase "closing" com
+              alguns segundos para os demais enviarem o que escreveram;
+              depois fase "reveal" com as respostas de todos)
          POST {action:"veto", code, playerId, themeIdx, targetId, invalid}
          POST {action:"next", code, playerId}    (só o anfitrião;
               soma os pontos da rodada e avança ou encerra)
@@ -1942,7 +1968,10 @@
          players[].deadline é o relógio individual (Tempo maluco);
          sem ele, o cliente usa o deadline geral da rodada.
          Respostas só vêm no state nas fases reveal/final (escondidas
-         durante a rodada). O placar é o do servidor, igual nos dois.
+         durante a rodada). O placar é o do servidor, igual pra todos.
+         Sala para até 8 jogadores (settings.maxPlayers=8); o servidor
+         recusa o 9º no join. players[] pode ter de 1 a 8 itens em
+         qualquer fase — o cliente não assume dupla em nenhum lugar.
          ============================================================ */
       var SYNC_URL = "https://script.google.com/macros/s/AKfycbzSDxnvnnrB-3HraIO0F8MI3O4hkBvrB1SJBWVUuXfpwvYN76Tj77irGiqDOVokeRhGXQ/exec"; // <-- cole aqui a URL /exec do Apps Script
       var POLL_MS = 1500;
@@ -1952,7 +1981,7 @@
         pollId: null, timerId: null, submittedRound: 0,
         renderedKey: "", serverOffset: 0, busy: false,
         fieldEarned: {}, fieldSkipped: {}, ending: false,
-        myDeadline: 0, serverDeadlineSeen: 0, totalMs: 0, lastTickSec: -1
+        myDeadline: 0, serverDeadlineSeen: 0, totalMs: 0, lastTickSec: -1, submittedSig: ""
       };
       function onlineTimeBonus(st) {
         if (st && typeof st.timeBonusRule === "boolean") return st.timeBonusRule;
@@ -1970,7 +1999,7 @@
         var banner = $("online-banner");
         if (SYNC_URL) {
           banner.className = "online-banner connected";
-          banner.innerHTML = "<b>Online ligado!</b> Crie ou entre com código.";
+          banner.innerHTML = "<b>Online ligado!</b> Sala pra até 8 jogadores. Crie ou entre com código.";
           $("online-create").disabled = false;
           $("online-join").disabled = false;
         } else {
@@ -2017,7 +2046,7 @@
         return {
           rounds: state.roundsTotal, timeLimit: state.timeLimit,
           themeMode: state.themeMode, themesPerRound: state.themesPerRound,
-          hardLetters: state.hardLetters, timeBonusRule: state.timeBonusRule,
+          hardLetters: state.hardLetters, timeBonusRule: state.timeBonusRule, maxPlayers: 8,
           themes: state.themeMode === "papel" ? PAPER_THEMES.slice()
             : state.themeMode === "escolho" ? selectedThemeList() : [],
           paperThemes: PAPER_THEMES.slice(), randomBank: RANDOM_BANK.slice()
@@ -2048,7 +2077,7 @@
       });
       $("online-join").addEventListener("click", function () {
         if (!SYNC_URL || online.busy) return;
-        var name = $("online-name").value.trim() || "Jogador 2";
+        var name = $("online-name").value.trim() || "Jogador";
         var code = $("online-code").value.trim().toUpperCase();
         if (!code) { onlineStatus("Digita o código.", true); return; }
         online.busy = true; onlineStatus("Entrando na sala " + code + "…");
@@ -2088,20 +2117,26 @@
 
       function applyOnlineState(st) {
         online.state = st;
+        if (st.hostId) online.isHost = st.hostId === online.playerId;
         if (st.serverNow) online.serverOffset = st.serverNow - Date.now();
         $("online-round-tag").textContent = "Sala " + st.code + " · Rodada " +
           Math.min(st.round, st.roundsTotal) + " de " + st.roundsTotal;
         var max = Math.max.apply(null, st.players.map(function (p) { return p.score; }).concat([0]));
-        $("online-scoreboard").innerHTML = st.players.map(function (p, i) {
-          var leader = p.score === max && max > 0;
-          return '<div class="score-chip' + (leader ? " leader" : "") + '">' +
-            '<span class="avatar" style="background:' + COLORS[i % COLORS.length] + '">' + esc(initial(p.name)) + "</span>" +
-            "<span>" + esc(p.name) + (p.id === online.playerId ? " (você)" : "") +
-            '</span><span class="pts">' + p.score + "</span></div>";
-        }).join("");
+        var board = $("online-scoreboard");
+        board.className = "scoreboard" + (st.players.length > 4 ? " many" : "");
+        board.innerHTML = st.players.map(function (p, i) { return { p: p, i: i }; })
+          .sort(function (a, b) { return b.p.score - a.p.score || a.i - b.i; })
+          .map(function (entry) {
+            var p = entry.p, i = entry.i;
+            var leader = p.score === max && max > 0;
+            return '<div class="score-chip' + (leader ? " leader" : "") + '">' +
+              '<span class="avatar" style="background:' + COLORS[i % COLORS.length] + '">' + esc(initial(p.name)) + "</span>" +
+              "<span>" + esc(p.name) + (p.id === online.playerId ? " (você)" : "") +
+              '</span><span class="pts">' + p.score + "</span></div>";
+          }).join("");
 
         var key = st.phase + "-" + st.round + "-" + (st.letter || "") + "-" +
-          st.players.map(function (p) { return p.submitted ? "1" : "0"; }).join("") + "-" +
+          st.players.map(function (p) { return p.id + (p.submitted ? "1" : "0"); }).join(",") + "-" +
           JSON.stringify(st.invalid || {});
         if (st.phase === "playing" || st.phase === "closing") {
           var srvDeadline = onlineMyServerDeadline(st);
@@ -2115,10 +2150,19 @@
             online.serverDeadlineSeen = srvDeadline;
           }
           // deadline igual ao já visto: mantém o ajuste otimista local
+          paintOnlineSubmitted(st);
           if (st.phase === "closing" && online.submittedRound !== st.round) {
-            hostSay("say-online", "STOP do parceiro! Enviando…",
-              { force: true, speakText: "STOP do parceiro! Enviando!" });
+            var stopper = st.stopByName || (st.stopById &&
+              (st.players.filter(function (p) { return p.id === st.stopById; })[0] || {}).name);
+            hostSay("say-online", (stopper ? "STOP de " + stopper : "STOP") + "! Enviando…",
+              { force: true, speakText: (stopper ? "STOP de " + stopper : "STOP") + "! Enviando!" });
             submitOnline(false);
+          } else if (online.submittedRound === st.round) {
+            lockOnlineForm();
+            var faltam = st.players.length - onlineSubmittedCount(st);
+            hostSay("say-online", faltam > 0
+              ? "Enviado! Faltam " + faltam + (faltam === 1 ? " jogador…" : " jogadores…")
+              : "Todo mundo enviou! Conferindo…", { silent: true });
           }
           return;
         }
@@ -2130,34 +2174,120 @@
         else if (st.phase === "final") renderOnlineFinal(st);
       }
 
+      function joinNames(names) {
+        if (names.length <= 1) return names.join("");
+        return names.slice(0, -1).join(", ") + " e " + names[names.length - 1];
+      }
+      function onlineSubmittedCount(st) {
+        return st.players.filter(function (pl) {
+          return pl.submitted || (pl.id === online.playerId && online.submittedRound === st.round);
+        }).length;
+      }
+      /* Quem já enviou/encerrou, sem revelar resposta nenhuma.
+         Atualiza no polling sem remontar o formulário (não perde o que
+         a pessoa está digitando). */
+      function paintOnlineSubmitted(st) {
+        var done = onlineSubmittedCount(st);
+        var waiting = st.players.filter(function (pl) {
+          return !(pl.submitted || (pl.id === online.playerId && online.submittedRound === st.round));
+        }).map(function (pl) { return pl.name; });
+        var summary = $("online-submitted-summary");
+        if (summary) {
+          summary.textContent = done === 0
+            ? "Ninguém enviou ainda · " + st.players.length + " jogando"
+            : "Enviados " + done + "/" + st.players.length +
+              (waiting.length ? " · faltam " + joinNames(waiting) : " · todo mundo enviou!");
+        }
+        var strip = $("online-submitted");
+        if (!strip) return;
+        var sig = st.round + ":" + st.players.map(function (pl) {
+          return pl.id + (pl.submitted || (pl.id === online.playerId && online.submittedRound === st.round) ? "=1" : "=0");
+        }).join(",");
+        if (sig === online.submittedSig) return;
+        online.submittedSig = sig;
+        strip.innerHTML = "<h3>Quem já enviou · " + done + " de " + st.players.length + "</h3>" +
+          '<div class="submitted-chips">' + st.players.map(function (pl, i) {
+            var sent = pl.submitted || (pl.id === online.playerId && online.submittedRound === st.round);
+            return '<span class="submitted-chip' + (sent ? " done" : "") + '">' +
+              '<span class="avatar" style="background:' + COLORS[i % COLORS.length] + '">' +
+              esc(initial(pl.name)) + "</span><span>" + esc(pl.name) +
+              (pl.id === online.playerId ? " (você)" : "") + '</span><span class="st">' +
+              (sent ? "✓ enviado" : "… jogando") + "</span></span>";
+          }).join("") + "</div>";
+      }
+      function lockOnlineForm() {
+        var st = online.state;
+        if (!st) return;
+        st.themes.forEach(function (_, ti) {
+          var input = $("online-answer-" + ti);
+          if (input) input.disabled = true;
+          var sb = $("online-skip-" + ti);
+          if (sb) sb.hidden = true;
+        });
+        var btn = $("online-stop");
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = "Enviado!<small>Esperando a galera terminar…</small>";
+        }
+      }
+      function unlockOnlineForm() {
+        var st = online.state;
+        if (!st) return;
+        st.themes.forEach(function (_, ti) {
+          var input = $("online-answer-" + ti);
+          if (input && !online.fieldSkipped[ti]) input.disabled = false;
+          var sb = $("online-skip-" + ti);
+          if (sb && !online.fieldSkipped[ti] && !online.fieldEarned[ti] && !onlineAnswerValue(ti)) sb.hidden = false;
+        });
+        var btn = $("online-stop");
+        if (btn) { btn.disabled = false; updateOnlineStopButton(); }
+        online.submittedSig = "";
+        paintOnlineSubmitted(st);
+      }
+
       function renderOnlineLobby(st) {
-        var names = st.players.map(function (p) { return p.name; });
-        hostSay("say-online", st.players.length < 2
-          ? "Sala criada! Passa o código pro parceiro!"
-          : names.join(" e ") + " no palco! " +
+        var n = st.players.length;
+        var full = n >= 8;
+        hostSay("say-online", n < 2
+          ? "Sala criada! Passa o código pra galera — cabem até 8!"
+          : n + " no palco!" + (full ? " Sala cheia!" : "") + " " +
             (online.isHost ? "Bora sortear?" : "Esperando o anfitrião…"));
+        var dots = "";
+        for (var d = 0; d < 8; d++) {
+          dots += '<i' + (d < n ? ' style="background:' + COLORS[d % COLORS.length] + ';border-color:transparent"' : "") + "></i>";
+        }
         var html = '<div class="card"><h2>Código da sala</h2>' +
           '<div class="room-code">' + esc(st.code) + "</div>" +
-          '<p class="hint center">Passa pro parceiro entrar.</p>' +
+          '<p class="hint center">Passa pra galera entrar — até 8 jogadores.</p>' +
           '<button type="button" class="ghost-btn" id="online-copy">Copiar convite</button>' +
           '<p class="online-status center" id="online-copy-status" aria-live="polite"></p>';
-        html += '<div class="opt-label">No palco</div>' + st.players.map(function (p, i) {
+        html += '<div class="lobby-meta"><span class="lobby-count">' + n + " de 8 no palco</span>" +
+          '<span class="slot-dots" aria-hidden="true">' + dots + "</span></div>";
+        html += st.players.map(function (pl, i) {
           return '<div class="total-row" style="margin-bottom:8px"><span class="avatar" style="background:' +
-            COLORS[i % COLORS.length] + '">' + esc(initial(p.name)) + '</span><span class="tname">' +
-            esc(p.name) + (p.id === st.hostId ? " · anfitrião" : "") + "</span></div>";
+            COLORS[i % COLORS.length] + '">' + esc(initial(pl.name)) + '</span><span class="tname">' +
+            esc(pl.name) + "</span>" +
+            (pl.id === st.hostId ? '<span class="host-badge">anfitrião</span>' : "") +
+            (pl.id === online.playerId ? '<span class="you-badge">você</span>' : "") + "</div>";
         }).join("");
+        if (full) {
+          html += '<p class="online-status center">Sala cheia: 8 de 8!</p>';
+        } else if (n >= 2) {
+          html += '<p class="online-status center">Já dá pra começar — ou espera mais gente entrar.</p>';
+        }
         if (online.isHost) {
           html += '<button type="button" class="big-btn" id="online-start" ' +
-            (st.players.length < 2 ? "disabled" : "") + ">" +
-            (st.players.length < 2 ? "Esperando parceiro…" : "Sortear e começar") + "</button>";
+            (n < 2 ? "disabled" : "") + ">" +
+            (n < 2 ? "Esperando jogadores… (mín. 2)"
+                   : "Sortear e começar com " + n + " jogadores") + "</button>";
         } else {
-          html += '<p class="online-status center">Entrou! Esperando o anfitrião…</p>';
+          html += '<p class="online-status center">Entrou! Esperando o anfitrião começar…</p>';
         }
         html += "</div>";
         $("online-body").innerHTML = html;
         var copyBtn = $("online-copy");
         if (copyBtn) copyBtn.addEventListener("click", function () {
-          var text = "Entra na minha sala de Adedonha! Código: " + st.code;
+          var text = "Entra na minha sala de Adedonha (até 8 jogadores)! Código: " + st.code;
           function done() { $("online-copy-status").textContent = "Copiado! Cola e envia."; }
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(done).catch(function () {
@@ -2169,7 +2299,10 @@
         if (startBtn) startBtn.addEventListener("click", function () {
           startBtn.disabled = true;
           syncFetch({ action: "start", code: online.code, playerId: online.playerId })
-            .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
+            .then(function (res) {
+              if (res.ok && res.state) applyOnlineState(res.state);
+              else startBtn.disabled = false;
+            })
             .catch(function () { startBtn.disabled = false; });
         });
       }
@@ -2219,15 +2352,15 @@
         });
         var total = st.themes.length;
         if (filled === total) {
-          btn.innerHTML = "STOP!<small>Tudo pronto · +5 · encerra pros dois</small>";
+          btn.innerHTML = "STOP!<small>Tudo pronto · +5 · encerra pra todo mundo</small>";
         } else if (filled + skipped === total) {
           btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · " + skipped +
-            (skipped === 1 ? " pulado" : " pulados") + " · encerra pros dois</small>";
+            (skipped === 1 ? " pulado" : " pulados") + " · encerra pra todo mundo</small>";
         } else if (onlineTimeBonus(st)) {
           btn.innerHTML = "STOP!<small>" + filled + "/" + total +
-            " · certo +1s · pular −2s · encerra pros dois</small>";
+            " · certo +1s · pular −2s · encerra pra todo mundo</small>";
         } else {
-          btn.innerHTML = "STOP!<small>Encerra pros dois</small>";
+          btn.innerHTML = "STOP!<small>Encerra pra todo mundo</small>";
         }
       }
       function updateOnlineAnswerState(ti) {
@@ -2291,7 +2424,7 @@
         sendOnlineProgress(ti, "skipped");
         updateOnlineStopButton();
         if (online.myDeadline <= Date.now() + online.serverOffset) {
-          // -2s zerou meu relógio: encerra a minha rodada (sem STOP pros dois)
+          // -2s zerou meu relógio: encerra a minha rodada (sem STOP pra todo mundo)
           online.myDeadline = Date.now() + online.serverOffset;
           paintOnlineTimer();
           online.ending = true;
@@ -2311,6 +2444,7 @@
       }
       function renderOnlinePlay(st) {
         online.renderedKey = "play-" + st.round;
+        online.submittedSig = "";
         online.fieldEarned = {};
         online.fieldSkipped = {};
         online.ending = false;
@@ -2318,16 +2452,18 @@
         var bonus = onlineTimeBonus(st);
         var me = st.players.filter(function (p) { return p.id === online.playerId; })[0];
         hostSay("say-online", "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter +
-            (bonus ? ". Certo +1s, pular −2s!" : ". STOP encerra pros dois!"),
+            (bonus ? ". Certo +1s, pular −2s!" : ". STOP encerra pra todo mundo!"),
           { speakText: "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + "." +
             (bonus ? " Campo certo ganha um segundo. Pular perde dois." : "") +
-            " STOP encerra pros dois!" });
+            " STOP encerra pra todo mundo!" });
         var html = '<div class="play-head"><div class="play-top">' +
           '<div class="play-letter">' + esc(st.letter) + "</div>" +
           '<div class="play-who"><div class="who">Tudo com ' + esc(st.letter) + "</div>" +
-          '<div class="sub">' + (bonus ? "Seu relógio: certo +1s · pular −2s" : "Sem espiar!") + "</div></div>" +
+          '<div class="sub">' + (bonus ? "Seu relógio: certo +1s · pular −2s" : "Sem espiar!") + "</div>" +
+          '<div class="submitted-summary" id="online-submitted-summary" aria-live="polite"></div></div>' +
           '<div class="timer-wrap" id="online-timer-wrap"><div class="timer-num" id="online-timer">--</div></div></div>' +
           '<div class="timer-bar"><div class="timer-fill" id="online-timer-fill"></div></div></div>' +
+          '<div class="submitted-strip" id="online-submitted"></div>' +
           '<form id="online-answers" autocomplete="off">';
         st.themes.forEach(function (theme, ti) {
           html += '<div class="answer-card" id="online-answer-card-' + ti + '">' +
@@ -2344,7 +2480,7 @@
             "</div></div>";
         });
         html += '</form><div class="stop-bar"><button type="button" class="stop-btn" id="online-stop">STOP!' +
-          "<small>Encerra pros dois</small></button></div>";
+          "<small>Encerra pra todo mundo</small></button></div>";
         $("online-body").innerHTML = html;
         st.themes.forEach(function (_, ti) {
           var input = $("online-answer-" + ti);
@@ -2363,6 +2499,8 @@
           if (!online.ending) submitOnline(true);
         });
         updateOnlineStopButton();
+        paintOnlineSubmitted(st);
+        if (me && me.submitted) { online.submittedRound = st.round; lockOnlineForm(); }
         online.totalMs = Math.max(1000,
           online.myDeadline - (st.startAt || online.myDeadline - state.timeLimit * 1000));
         paintOnlineTimer();
@@ -2382,7 +2520,9 @@
           }
         }, 250);
         var first = $("online-answer-0");
-        if (first) setTimeout(function () { first.focus(); }, 60);
+        if (first && online.submittedRound !== st.round) {
+          setTimeout(function () { first.focus(); }, 60);
+        }
       }
       function collectOnlineAnswers() {
         var st = online.state;
@@ -2393,14 +2533,17 @@
         if (!st || online.submittedRound === st.round) return;
         online.submittedRound = st.round;
         if (stop) { sndStop(); sndApplause(); }
+        lockOnlineForm();
+        paintOnlineSubmitted(st);
         syncFetch({ action: "submit", code: online.code, playerId: online.playerId,
                     answers: collectOnlineAnswers(),
                     skipped: st.themes.map(function (_, ti) { return !!online.fieldSkipped[ti]; }),
                     stop: !!stop })
           .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
           .catch(function () {
-            hostSay("say-online", "Não enviou… tentando de novo!", { silent: true });
+            hostSay("say-online", "Não enviou… tenta de novo!", { silent: true });
             online.submittedRound = 0;
+            unlockOnlineForm();
           });
       }
 
@@ -2425,35 +2568,45 @@
         return result;
       }
       function renderOnlineReveal(st) {
-        hostSay("say-online", "Conferindo! Única 10, repetida 5!");
+        hostSay("say-online", "Conferindo! Única entre todos 10, repetida 5!");
         var result = onlineScores(st);
         var max = Math.max.apply(null, result.totals.concat([0]));
-        var html = '<div class="round-totals">' + st.players.map(function (p, pi) {
+        var order = st.players.map(function (pl, pi) { return pi; })
+          .sort(function (a, b) { return result.totals[b] - result.totals[a] || a - b; });
+        var html = '<div class="round-totals">' + order.map(function (pi) {
+          var pl = st.players[pi];
           var winner = result.totals[pi] === max && max > 0;
           return '<div class="total-row' + (winner ? " winner" : "") + '">' +
-            '<span class="avatar" style="background:' + COLORS[pi % COLORS.length] + '">' + esc(initial(p.name)) + "</span>" +
-            '<span class="tname">' + esc(p.name) + (winner ? " 👑" : "") +
-            (p.bonus ? '<div class="tbonus">STOP +5</div>' : "") + "</span>" +
+            '<span class="avatar" style="background:' + COLORS[pi % COLORS.length] + '">' + esc(initial(pl.name)) + "</span>" +
+            '<span class="tname">' + esc(pl.name) + (pl.id === online.playerId ? " (você)" : "") +
+            (winner ? " 👑" : "") +
+            (pl.bonus ? '<div class="tbonus">STOP +5</div>' : "") +
+            '<div class="tbonus">total ' + pl.score + "</div></span>" +
             '<span class="tpts">+' + result.totals[pi] + "</span></div>";
         }).join("") + "</div>";
         st.themes.forEach(function (theme, ti) {
           html += '<div class="reveal-theme"><h3>' + esc(themeLabel(theme)) +
-            ' <span class="with-letter">com ' + esc(st.letter) + '</span></h3><div class="ans-grid two">';
-          st.players.forEach(function (p, pi) {
-            var raw = (p.answers || [])[ti] || "";
+            ' <span class="with-letter">com ' + esc(st.letter) + '</span></h3><div class="ans-list">';
+          st.players.forEach(function (pl, pi) {
+            var raw = (pl.answers || [])[ti] || "";
             var pts = result.points[ti][pi];
             var vetoed = !!(st.invalid || {})[ti + "-" + pi];
+            var wrongLetter = raw && normalize(raw).charAt(0).toUpperCase() !== st.letter;
             var wordCls = "ans-word" + (!raw ? " blank" : "") +
-              (vetoed || (raw && normalize(raw).charAt(0).toUpperCase() !== st.letter) ? " struck" : "");
-            html += '<div class="ans-cell"><span class="who-line"><span class="avatar" style="background:' +
-              COLORS[pi % COLORS.length] + '">' + esc(initial(p.name)) + "</span><span>" + esc(p.name) + "</span></span>" +
+              (vetoed || wrongLetter ? " struck" : "");
+            html += '<div class="ans-row"><span class="avatar" style="background:' +
+              COLORS[pi % COLORS.length] + '">' + esc(initial(pl.name)) + "</span>" +
+              '<span class="ans-main"><span class="ans-name">' + esc(pl.name) +
+              (pl.id === online.playerId ? " (você)" : "") + "</span><br>" +
               '<span class="' + wordCls + '">' + (raw ? esc(raw)
-                : ((p.skipped || [])[ti] ? "— pulado" : "— em branco")) + "</span>" +
-              '<span class="ans-reason">' + esc(result.reasons[ti][pi]) + "</span>" +
+                : ((pl.skipped || [])[ti] ? "— pulado" : "— em branco")) + "</span>" +
+              '<div class="ans-reason">' + esc(result.reasons[ti][pi]) + "</div></span>" +
               '<span class="pts-badge p' + pts + '">+' + pts + "</span>";
-            if (raw && normalize(raw).charAt(0).toUpperCase() === st.letter) {
+            if (raw && !wrongLetter) {
               html += '<button type="button" class="vale-btn" data-veto="' + ti + "-" + pi + '" aria-pressed="' +
-                (vetoed ? "true" : "false") + '">' + (vetoed ? "Vale sim" : "Não vale") + "</button>";
+                (vetoed ? "true" : "false") + '" aria-label="' +
+                (vetoed ? "Aceitar" : "Vetar") + " a resposta " + esc(raw) + " de " + esc(pl.name) + '">' +
+                (vetoed ? "Vale sim" : "Não vale") + "</button>";
             }
             html += "</div>";
           });
@@ -2463,7 +2616,7 @@
           html += '<button type="button" class="big-btn purple" id="online-next">' +
             (st.round < st.roundsTotal ? "Somar · próxima letra" : "Somar · ver campeão") + "</button>";
         } else {
-          html += '<p class="online-status center">Esperando o anfitrião…</p>';
+          html += '<p class="online-status center">Esperando o anfitrião somar…</p>';
         }
         $("online-body").innerHTML = html;
         $("online-body").querySelectorAll("[data-veto]").forEach(function (btn) {
@@ -2471,53 +2624,83 @@
             var parts = btn.getAttribute("data-veto").split("-");
             var ti = parseInt(parts[0], 10), pi = parseInt(parts[1], 10);
             var nowInvalid = !(st.invalid || {})[ti + "-" + pi];
+            btn.disabled = true;
             syncFetch({ action: "veto", code: online.code, playerId: online.playerId,
                         themeIdx: ti, targetId: st.players[pi].id, invalid: nowInvalid })
-              .then(function (res) { if (res.ok && res.state) { online.renderedKey = ""; applyOnlineState(res.state); } })
-              .catch(function () {});
+              .then(function (res) {
+                if (res.ok && res.state) { online.renderedKey = ""; applyOnlineState(res.state); }
+                else btn.disabled = false;
+              })
+              .catch(function () { btn.disabled = false; });
           });
         });
         var nextBtn = $("online-next");
         if (nextBtn) nextBtn.addEventListener("click", function () {
           nextBtn.disabled = true;
           syncFetch({ action: "next", code: online.code, playerId: online.playerId })
-            .then(function (res) { if (res.ok && res.state) { online.renderedKey = ""; applyOnlineState(res.state); } })
+            .then(function (res) {
+              if (res.ok && res.state) { online.renderedKey = ""; applyOnlineState(res.state); }
+              else nextBtn.disabled = false;
+            })
             .catch(function () { nextBtn.disabled = false; });
         });
       }
       function renderOnlineFinal(st) {
         stopPolling();
-        var ranked = st.players.slice().sort(function (a, b) { return b.score - a.score; });
-        var top = ranked[0].score;
-        var champions = ranked.filter(function (p) { return p.score === top; });
-        var champNames = champions.map(function (p) { return p.name; }).join(" e ");
-        hostSay("say-online", "Campeão: " + champNames + "! Plateia de pé!",
-          { speakText: "Campeão... " + champNames + ", " + top + " pontos! Plateia de pé!" });
+        var ranked = st.players.map(function (pl, i) { return { p: pl, i: i }; })
+          .sort(function (a, b) { return b.p.score - a.p.score || a.i - b.i; });
+        var top = ranked.length ? ranked[0].p.score : 0;
+        var champions = ranked.filter(function (e) { return e.p.score === top; })
+          .map(function (e) { return e.p; });
+        var champNames = joinNames(champions.map(function (pl) { return pl.name; }));
+        hostSay("say-online", (champions.length === 1 ? "Campeão: " : "Empate! ") +
+          champNames + "! Plateia de pé!",
+          { speakText: (champions.length === 1 ? "Campeão... " : "Empate! ") +
+            champNames + ", " + top + " pontos! Plateia de pé!" });
         var savedMax = state.maxPossible;
         state.maxPossible = st.maxPossible || 0;
         var champQi = qiLevel(top);
         var today = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
         var html = '<div class="card"><div class="podium"><h2>' +
           (champions.length === 1 ? esc(champions[0].name) + " campeão!" : "Empate!") +
-          "</h2><p>" + top + " pontos · " + st.roundsTotal + " rodadas.</p></div>" +
-          ranked.map(function (p, i) {
-            var pct = top > 0 ? Math.round(p.score / top * 100) : 0;
-            var q = qiLevel(p.score);
-            return '<div class="final-row' + (i === 0 ? " first" : "") + '"><span class="pos">' + (i + 1) + "º</span>" +
-              '<span class="final-main"><span class="final-name">' + esc(p.name) + "</span>" +
+          "</h2><p>" + top + " pontos · " + st.roundsTotal + " rodadas · " +
+          st.players.length + " jogadores.</p></div>" +
+          ranked.map(function (entry) {
+            var pl = entry.p, i = entry.i;
+            var pos = 1 + ranked.filter(function (e) { return e.p.score > pl.score; }).length;
+            var pct = top > 0 ? Math.round(pl.score / top * 100) : 0;
+            var q = qiLevel(pl.score);
+            return '<div class="final-row' + (pos === 1 ? " first" : "") + '"><span class="pos">' + pos + "º</span>" +
+              '<span class="avatar" style="background:' + COLORS[i % COLORS.length] + '">' + esc(initial(pl.name)) + "</span>" +
+              '<span class="final-main"><span class="final-name">' + esc(pl.name) +
+              (pl.id === online.playerId ? " (você)" : "") +
+              (pl.id === st.hostId ? " · anfitrião" : "") + "</span>" +
               '<span class="final-bar"><i style="width:' + pct + "%;background:" + COLORS[i % COLORS.length] + '"></i></span>' +
               '<span class="final-qi">' + esc(q.level) + " · QI " + q.qi + "</span></span>" +
-              '<span class="final-pts">' + p.score + "</span></div>";
+              '<span class="final-pts">' + pl.score + "</span></div>";
           }).join("") +
           '<div class="certificate"><div class="cert-kicker">Certificado da família</div>' +
           '<div class="cert-title">Campeão da Adedonha</div>' +
           '<p class="cert-for">Certificamos que</p>' +
           '<div class="cert-name">' + esc(champNames) + "</div>" +
-          '<p class="cert-text"><b>' + top + " pontos</b> em <b>" + st.roundsTotal + " rodadas</b>.</p>" +
+          '<p class="cert-text"><b>' + top + " pontos</b> em <b>" + st.roundsTotal +
+          " rodadas</b>, contra <b>" + (st.players.length - champions.length) +
+          (st.players.length - champions.length === 1 ? " adversário" : " adversários") + "</b>.</p>" +
           '<div class="cert-seal"><span><span class="qi-label">QI</span><span class="qi">' + champQi.qi + "</span></span></div>" +
           '<div class="cert-level">' + esc(champQi.level) + " · " + champQi.pct + '% dos pontos possíveis</div>' +
           '<div class="cert-sign"><div>A família</div><div>' + esc(today) + "</div></div></div>" +
-          '<p class="qi-note">QI de brincadeira.</p></div>';
+          '<p class="qi-note">QI de brincadeira.</p>';
+        if (st.history && st.history.length) {
+          html += '<div class="history"><h3>Rodadas</h3>' + st.history.map(function (h) {
+            var detail = st.players.map(function (pl, pi) {
+              return esc(pl.name) + " +" + ((h.scores || [])[pi] || 0);
+            }).join(" · ");
+            return '<div class="history-row"><span class="hletter">' + esc(h.letter || "?") + "</span>" +
+              "<span>Rodada " + h.round + (h.winnerName ? " — <b>" + esc(h.winnerName) + "</b> levou" : "") +
+              "<br>" + detail + "</span></div>";
+          }).join("") + "</div>";
+        }
+        html += "</div>";
         state.maxPossible = savedMax;
         $("online-body").innerHTML = html;
         sndFanfare(); sndApplause(); launchConfetti();
