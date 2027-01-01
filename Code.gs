@@ -31,6 +31,8 @@
  *         kind:"filled"|"skipped"}  -> {ok, applied, deltaMs, state}
  *   POST {action:"veto", code, playerId, themeIdx, targetId, invalid}
  *   POST {action:"next", code, playerId}        (só o anfitrião)
+ *   POST {action:"rematch", code, playerId}     (só o anfitrião, fase final)
+ *   POST {action:"leave", code, playerId}       (sai da sala/partida)
  *   GET  (sem action)                           -> ping {ok, app, versao}
  *
  * Regras espelhadas do modo local:
@@ -63,10 +65,10 @@ var SPREADSHEET_ID = ''; // vazio = planilha à qual o script está ligado
 var SHEET_NAME = 'Salas';
 var HEADERS = ['code', 'json', 'updated_at'];
 var APP_NAME = 'adedonha-jogo-da-familia';
-var APP_VERSION = 3;
+var APP_VERSION = 4;
 
 var CLOSING_MS = 8000;      // janela curta após o STOP para os demais enviarem
-var SUBMIT_GRACE_MS = 10000; // tolerância após o deadline p/ envio chegar
+var SUBMIT_GRACE_MS = 15000; // tolerância após o deadline p/ envio chegar
 var FILLED_BONUS_MS = 1000;  // +1s por campo preenchido com a letra
 var SKIPPED_PENALTY_MS = 2000; // -2s por campo pulado
 var ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -124,6 +126,39 @@ function shufflePick_(pool, count) {
     picked.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
   }
   return picked;
+}
+
+function hasFilled_(answers) {
+  return (answers || []).some(function (a) { return !!clean_(a, 40); });
+}
+/** Campo vazio do envio novo nunca apaga resposta já recebida. */
+function mergeAnswers_(oldAnswers, newAnswers) {
+  return (newAnswers || []).map(function (a, ti) {
+    return a || (oldAnswers || [])[ti] || '';
+  });
+}
+/** Índices pulados (progress) + flags booleanas p/ cliente atual. */
+function skippedIndices_(room, p) {
+  var out = [];
+  var n = (room.themes || []).length;
+  for (var ti = 0; ti < n; ti++) {
+    if (p.progress && p.progress[ti] === 'skipped') out.push(ti);
+  }
+  return out;
+}
+/** Aceita skipped como flags booleanas (cliente) ou índices. */
+function applySkippedPayload_(room, p, skipped) {
+  if (!skipped || typeof skipped.length !== 'number') return;
+  ensurePlayerClock_(room, p);
+  var n = (room.themes || []).length;
+  for (var i = 0; i < skipped.length; i++) {
+    var ti = null;
+    if (skipped[i] === true) ti = i;
+    else if (typeof skipped[i] === 'number') ti = skipped[i];
+    if (ti !== null && ti >= 0 && ti < n && !p.progress[ti]) {
+      p.progress[ti] = 'skipped';
+    }
+  }
 }
 
 /* ---------------- planilha ---------------- */
@@ -273,6 +308,8 @@ function ensurePlayerClock_(room, p) {
     p.answersReceived = !!p.submitted && !p.autoSubmitted;
   }
   if (!p.deadline) p.deadline = room.deadline || 0;
+  if (typeof p.left !== 'boolean') p.left = false;
+  if (typeof p.skippedOut !== 'boolean') p.skippedOut = false;
 }
 
 /**
@@ -328,7 +365,9 @@ function finishPlayerByClock_(room, p, now) {
 function autoAnswerPending_(room, now) {
   return room.players.some(function (p) {
     ensurePlayerClock_(room, p);
-    return p.autoSubmitted && !p.answersReceived &&
+    // quem zerou pulando não segura o reveal: o envio dele ainda
+    // é aceito na tolerância, já na conferência
+    return p.autoSubmitted && !p.answersReceived && !p.skippedOut && !p.left &&
       now <= p.deadline + SUBMIT_GRACE_MS;
   });
 }
@@ -341,6 +380,10 @@ function maybeReveal_(room, now) {
   if (room.phase !== 'playing' && room.phase !== 'closing') return false;
   var everyone = room.players.every(function (p) { return p.submitted; });
   if (!everyone || autoAnswerPending_(room, now)) return false;
+  if (room.phase === 'closing' && room.closingUntil) {
+    room.graceUntil = Math.max(room.graceUntil || 0,
+      room.closingUntil + SUBMIT_GRACE_MS);
+  }
   room.phase = 'reveal';
   room.closingUntil = 0;
   return true;
@@ -355,7 +398,9 @@ function startRound_(room) {
   room.startAt = now;
   room.deadline = now + room.settings.timeLimit * 1000;
   room.closingUntil = 0;
+  room.graceUntil = 0;
   room.stopBy = '';
+  room.stopByName = '';
   room.invalid = {};
   room.maxPossible += room.themes.length * 10 + 5;
   room.players.forEach(function (p) {
@@ -367,6 +412,12 @@ function startRound_(room) {
     p.finished = false;
     p.autoSubmitted = false;
     p.answersReceived = false;
+    p.skippedOut = false;
+    if (p.left) { // saiu: não trava a rodada seguinte
+      p.submitted = true;
+      p.finished = true;
+      p.answersReceived = true;
+    }
   });
 }
 
@@ -386,6 +437,7 @@ function tick_(room) {
   if (room.phase === 'playing' && !timeBonusOn_(room)) {
     // clássico: deadline único da sala + tolerância de envio
     if (now > room.deadline + SUBMIT_GRACE_MS) {
+      room.graceUntil = room.deadline + SUBMIT_GRACE_MS;
       room.phase = 'reveal';
       changed = true;
     }
@@ -398,6 +450,8 @@ function tick_(room) {
     if (maybeReveal_(room, now)) changed = true;
   } else if (room.phase === 'closing') {
     if (now > room.closingUntil) {
+      room.graceUntil = Math.max(room.graceUntil || 0,
+        room.closingUntil + SUBMIT_GRACE_MS);
       room.phase = 'reveal';
       room.closingUntil = 0;
       changed = true;
@@ -454,6 +508,14 @@ function publicState_(room) {
     closingUntil: room.closingUntil || 0,
     serverNow: Date.now(),
     hostId: room.hostId,
+    timeBonusRule: timeBonusOn_(room),
+    stopById: room.stopBy || '',
+    stopByName: room.stopByName || (function () {
+      var sp = room.players.filter(function (x) {
+        return x.id === room.stopBy;
+      })[0];
+      return sp ? sp.name : '';
+    })(),
     maxPlayers: MAX_PLAYERS,
     maxPossible: room.maxPossible || 0,
     invalid: reveal ? (room.invalid || {}) : {},
@@ -468,6 +530,11 @@ function publicState_(room) {
         submitted: !!p.submitted,
         finished: !!p.finished,
         deadline: p.deadline || 0,
+        left: !!p.left,
+        skipped: skippedIndices_(room, p),
+        skippedFlags: (room.themes || []).map(function (_, ti) {
+          return !!(p.progress && p.progress[ti] === 'skipped');
+        }),
         progress: progress,
         answers: reveal ? (p.answers || []).slice() : [],
         bonus: reveal ? (p.bonus || 0) : 0
@@ -508,7 +575,9 @@ function actionCreate_(body) {
       startAt: 0,
       deadline: 0,
       closingUntil: 0,
+      graceUntil: 0,
       stopBy: '',
+      stopByName: '',
       maxPossible: 0,
       invalid: {},
       usedLetters: [],
@@ -519,7 +588,8 @@ function actionCreate_(body) {
         name: clean_(body.name, 40) || 'Jogador 1',
         score: 0, submitted: false, answers: [], bonus: 0,
         deadline: 0, progress: {}, finished: false,
-        autoSubmitted: false, answersReceived: false
+        autoSubmitted: false, answersReceived: false,
+        left: false, skippedOut: false
       }]
     };
     var entry = { row: 0, code: code, room: room };
@@ -541,12 +611,16 @@ function actionJoin_(body) {
       return err_('Sala cheia: já tem ' + MAX_PLAYERS + ' jogadores.');
     }
     var playerId = Utilities.getUuid();
+    if (!room.players.length || playerIndex_(room, room.hostId) === -1) {
+      room.hostId = playerId;
+    }
     room.players.push({
       id: playerId,
       name: clean_(body.name, 40) || ('Jogador ' + (room.players.length + 1)),
       score: 0, submitted: false, answers: [], bonus: 0,
       deadline: 0, progress: {}, finished: false,
-      autoSubmitted: false, answersReceived: false
+      autoSubmitted: false, answersReceived: false,
+      left: false, skippedOut: false
     });
     writeRoom_(sh, entry);
     return ok_({ code: room.code, playerId: playerId, state: publicState_(room) });
@@ -639,6 +713,7 @@ function actionProgress_(body) {
       player.deadline = before - SKIPPED_PENALTY_MS;
       if (player.deadline <= now) {
         player.deadline = now; // nunca fica no passado sem encerrar
+        player.skippedOut = true;
         finishPlayerByClock_(room, player, now);
       }
     }
@@ -662,36 +737,74 @@ function actionSubmit_(body) {
     // encerrado/enviado; o envio automático dele ainda pode chegar
     // dentro da tolerância para preencher as respostas.
     var changed = tick_(room);
-    var awaitingAutoAnswers = player.autoSubmitted && !player.answersReceived;
-    if ((player.submitted && !awaitingAutoAnswers) ||
-        (room.phase !== 'playing' && room.phase !== 'closing')) {
+    var now = Date.now();
+    var answers = (room.themes || []).map(function (_, ti) {
+      var v = body.answers && body.answers[ti];
+      return clean_(v, 40);
+    });
+    var existingFilled = hasFilled_(player.answers);
+    var newFilled = hasFilled_(answers);
+
+    // tolerância: deadline individual + 15s, ou fechamento + 15s
+    var graceLimit = Math.max(
+      (player.deadline || 0) + SUBMIT_GRACE_MS,
+      room.graceUntil || 0,
+      room.closingUntil ? room.closingUntil + SUBMIT_GRACE_MS : 0);
+    var withinGrace = now <= graceLimit;
+    var phaseOk = room.phase === 'playing' || room.phase === 'closing' ||
+      (room.phase === 'reveal' && withinGrace);
+
+    function refuse() {
+      // envio tardio recusado sem apagar o que já estava; libera o
+      // reveal se só faltava a resposta automática dele
+      if (player.autoSubmitted && !player.answersReceived && !withinGrace) {
+        player.answersReceived = true;
+        changed = true;
+      }
+      if (maybeReveal_(room, now)) changed = true;
       if (changed) writeRoom_(sh, entry);
       return ok_({ state: publicState_(room) });
     }
 
-    var now = Date.now();
-    var answers = room.themes.map(function (_, ti) {
-      var v = body.answers && body.answers[ti];
-      return clean_(v, 40);
-    });
-    player.answers = answers;
+    if (!phaseOk || player.left) return refuse();
+    // respostas já recebidas nunca são sobrescritas (nem por envio
+    // vazio posterior, nem por envio preenchido depois do envio)
+    if (player.answersReceived && existingFilled) return refuse();
+    if (player.submitted && !newFilled && existingFilled) return refuse();
+    // encerrado pelo relógio: só aceita dentro da tolerância
+    if (player.autoSubmitted && !player.answersReceived && !withinGrace) {
+      return refuse();
+    }
+    // já enviou (vazio) e agora manda preenchido: só na tolerância
+    // ou ainda em jogo/fechamento (envio automático que chegou tarde)
+    if (player.submitted && player.answersReceived && !existingFilled &&
+        newFilled && room.phase === 'reveal' && !withinGrace) {
+      return refuse();
+    }
+
+    player.answers = mergeAnswers_(player.answers, answers);
+    applySkippedPayload_(room, player, body.skipped);
     player.submitted = true;
     player.finished = true;
     player.answersReceived = true;
     player.autoSubmitted = false;
 
-    var allFilled = answers.every(function (a) { return !!a; });
-    var stopInTime = timeBonusOn_(room)
-      ? now < player.deadline : now < room.deadline;
-    if (body.stop && room.phase === 'playing' && !room.stopBy &&
-        (stopInTime || !timeBonusOn_(room))) {
+    var allValid = player.answers.length > 0 &&
+      player.answers.every(function (a) {
+        return !!a && startsWithLetter_(a, room.letter);
+      });
+    var ownDeadline = timeBonusOn_(room) ? player.deadline : room.deadline;
+    var stopInTime = !!ownDeadline && now <= ownDeadline;
+    // STOP depois do deadline de quem apertou não abre fechamento:
+    // vale só como envio normal. Bônus +5 só com todos os campos
+    // preenchidos com palavra válida da letra sorteada.
+    if (body.stop && room.phase === 'playing' && !room.stopBy && stopInTime) {
       room.stopBy = player.id;
-      // bônus igual ao modo local: STOP + tudo preenchido + dentro
-      // do tempo de quem apertou (individual se a regra estiver
-      // ligada; o da sala no comportamento clássico)
-      player.bonus = (allFilled && stopInTime) ? 5 : 0;
+      room.stopByName = player.name;
+      player.bonus = allValid ? 5 : 0;
       room.phase = 'closing';
       room.closingUntil = now + CLOSING_MS;
+      room.graceUntil = room.closingUntil + SUBMIT_GRACE_MS;
     }
 
     if (!maybeReveal_(room, now)) tick_(room);
@@ -712,6 +825,9 @@ function actionVeto_(body) {
     if (tick_(room)) writeRoom_(sh, entry);
     if (room.phase !== 'reveal') {
       return err_('O veto só vale na hora da conferência.');
+    }
+    if (body.targetId === body.playerId) {
+      return err_('Você não pode vetar a própria resposta.');
     }
     var ti = clampInt_(body.themeIdx, -1, 999, -1);
     var targetIdx = playerIndex_(room, body.targetId);
@@ -763,6 +879,107 @@ function actionNext_(body) {
   });
 }
 
+/** Revanche: só anfitrião, na fase final; mesmo código e jogadores. */
+function actionRematch_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    if (body.playerId !== room.hostId) {
+      return err_('Só o anfitrião chama a revanche.');
+    }
+    if (tick_(room)) writeRoom_(sh, entry);
+    if (room.phase !== 'final') {
+      return err_('A revanche só vale no fim da partida.');
+    }
+    room.players = room.players.filter(function (pl) { return !pl.left; });
+    if (playerIndex_(room, room.hostId) === -1 && room.players.length) {
+      room.hostId = room.players[0].id;
+    }
+    room.phase = 'lobby';
+    room.round = 1;
+    room.roundsTotal = room.settings.rounds;
+    room.letter = '';
+    room.themes = [];
+    room.startAt = 0;
+    room.deadline = 0;
+    room.closingUntil = 0;
+    room.graceUntil = 0;
+    room.stopBy = '';
+    room.stopByName = '';
+    room.maxPossible = 0;
+    room.invalid = {};
+    room.usedLetters = [];
+    room.usedThemes = [];
+    room.history = [];
+    room.players.forEach(function (pl) {
+      pl.score = 0;
+      pl.submitted = false;
+      pl.answers = [];
+      pl.bonus = 0;
+      pl.deadline = 0;
+      pl.progress = {};
+      pl.finished = false;
+      pl.autoSubmitted = false;
+      pl.answersReceived = false;
+      pl.skippedOut = false;
+    });
+    writeRoom_(sh, entry);
+    return ok_({ state: publicState_(room) });
+  });
+}
+
+/**
+ * Sair: no lobby remove (anfitrião passa para o próximo); durante
+ * a partida marca encerrado/enviado para não travar os demais e
+ * transfere o anfitrião se for ele quem saiu.
+ */
+function actionLeave_(body) {
+  return withLock_(function (sh, rooms) {
+    var entry = findRoom_(rooms, body.code);
+    if (!entry) return err_('Sala não encontrada. Confira o código.');
+    var room = entry.room;
+    var pi = playerIndex_(room, body.playerId);
+    if (pi === -1) return err_('Você não está nesta sala.');
+    var player = room.players[pi];
+    ensurePlayerClock_(room, player);
+    var wasHost = room.hostId === player.id;
+    tick_(room);
+
+    if (room.phase === 'lobby') {
+      room.players.splice(pi, 1);
+      if (wasHost) {
+        room.hostId = room.players.length ? room.players[0].id : '';
+      }
+    } else {
+      player.left = true;
+      if (room.phase === 'playing' || room.phase === 'closing') {
+        player.submitted = true;
+        player.finished = true;
+        player.answersReceived = true;
+        player.autoSubmitted = false;
+        if (!player.answers ||
+            player.answers.length !== (room.themes || []).length) {
+          var old = player.answers || [];
+          player.answers = (room.themes || []).map(function (_, ti) {
+            return old[ti] || '';
+          });
+        }
+      }
+      if (wasHost) {
+        var next = room.players.filter(function (pl) {
+          return !pl.left;
+        })[0];
+        if (next) room.hostId = next.id;
+      }
+      maybeReveal_(room, Date.now());
+    }
+    syncRoomDeadline_(room);
+    writeRoom_(sh, entry);
+    return ok_({ state: publicState_(room) });
+  });
+}
+
 /* ---------------- entradas do Web App ---------------- */
 
 function doGet(e) {
@@ -796,6 +1013,8 @@ function doPost(e) {
       case 'progress': return actionProgress_(body);
       case 'veto': return actionVeto_(body);
       case 'next': return actionNext_(body);
+      case 'rematch': return actionRematch_(body);
+      case 'leave': return actionLeave_(body);
       case 'state': return actionState_(body.code, body.playerId);
       default: return err_('Ação desconhecida.');
     }

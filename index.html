@@ -384,6 +384,12 @@
       .voice-mini[aria-pressed="false"] .voice-slash{opacity:1}
       .voice-mini[aria-pressed="false"] .voice-waves{opacity:.25}
       .voice-mini:disabled{opacity:.55;cursor:default}
+      .closing-note{border:3px solid var(--coral);background:color-mix(in srgb,var(--coral) 14%,var(--surface));
+        border-radius:16px;padding:12px 15px;font-weight:900;line-height:1.45;margin-bottom:12px;text-align:center}
+      .closing-note .closing-count{font-family:"Fredoka",sans-serif;color:var(--red);font-size:1.15rem}
+      .resume-box{border:3px solid var(--teal);background:color-mix(in srgb,var(--teal) 14%,var(--surface));
+        border-radius:16px;padding:13px 15px;margin-bottom:14px;font-weight:800;line-height:1.5}
+      .resume-box .big-btn{margin-top:10px}
     </style>
   </head>
   <body>
@@ -426,6 +432,11 @@
           <h2>Sala online</h2>
           <p class="hint">Um cria, passa o código. <b>Até 8 jogadores</b>, cada um no seu celular. STOP vale pra todo mundo!</p>
           <div class="online-banner" id="online-banner" role="status"></div>
+          <div class="resume-box" id="online-resume" hidden>
+            <div id="online-resume-text"></div>
+            <button type="button" class="big-btn purple" id="online-resume-btn">Continuar na sala</button>
+            <div class="center"><button type="button" class="small-link" id="online-resume-forget">Esquecer esta sala</button></div>
+          </div>
           <div class="opt-label">Seu nome</div>
           <div class="online-row">
             <input id="online-name" class="name-input" type="text" maxlength="18" value="José" aria-label="Seu nome no modo online" autocomplete="off" />
@@ -747,9 +758,14 @@
         maxPossible: 0,
         timerId: null,
         deadline: 0,
+        turnStartedAt: 0,
+        maxDeadline: 0,
         lastTickSec: -1,
         stopArmed: false,
-        drawing: false
+        drawing: false,
+        roundStarted: false,
+        roundScored: false,
+        starting: false
       };
 
       function $(id) { return document.getElementById(id); }
@@ -1119,6 +1135,8 @@
           note.className = "count-note";
         }
         $("start-game").disabled = n < 3 || n > 12;
+        var oc = $("online-create");
+        if (oc && typeof SYNC_URL !== "undefined") oc.disabled = !SYNC_URL || n < 3 || n > 12;
       }
       $("preset-row").addEventListener("click", function (e) {
         var btn = e.target.closest("button[data-preset]");
@@ -1213,6 +1231,9 @@
       function roundTag() { return "Rodada " + state.round + " de " + state.roundsTotal; }
 
       function startGame() {
+        if (state.starting) return;
+        state.starting = true;
+        $("start-game").disabled = true;
         state.players = setupNames.map(function (name, i) {
           return {
             name: name.trim() || ("Jogador " + (i + 1)),
@@ -1252,6 +1273,9 @@
         pickRoundThemes();
         state.letter = "";
         state.drawing = false;
+        state.roundStarted = false;
+        state.starting = false;
+        $("draw-start").disabled = false;
         $("draw-round-tag").textContent = roundTag();
         $("draw-scoreboard").innerHTML = scoreboardHTML();
         $("letter-ball").textContent = "?";
@@ -1324,6 +1348,9 @@
       });
 
       $("draw-start").addEventListener("click", function () {
+        if (state.roundStarted) return;
+        state.roundStarted = true;
+        $("draw-start").disabled = true;
         state.maxPossible += state.themes.length * 10 + 5;
         state.turn = 0;
         state.answers = state.players.map(function () { return state.themes.map(function () { return ""; }); });
@@ -1345,6 +1372,7 @@
         $("handoff-text").textContent = state.turn === 0
           ? "Pega o celular, " + p.name + ". Sem olhar, hein!"
           : "Passa pra " + p.name + ", sem mostrar!";
+        $("handoff-btn").disabled = false;
         $("handoff-btn").textContent = "Sou " + p.name + ", começar";
         var handoffSay = state.turn === 0
           ? "Pro palco: " + p.name + "! Palmas, plateia!"
@@ -1353,7 +1381,11 @@
           { speakText: handoffSay + " Tudo com " + state.letter + "." });
         showScreen("screen-handoff");
       }
-      $("handoff-btn").addEventListener("click", function () { sndClick(); startTurn(); });
+      $("handoff-btn").addEventListener("click", function () {
+        if ($("handoff-btn").disabled) return;
+        $("handoff-btn").disabled = true;
+        sndClick(); startTurn();
+      });
 
       /* ---------- play turn ---------- */
       function startTurn() {
@@ -1456,7 +1488,9 @@
         }
       }
       function adjustLocalDeadline(deltaSec) {
-        state.deadline += deltaSec * 1000;
+        // Teto do relógio (igual no online): tempo da rodada + 1s por tema
+        var cap = state.maxDeadline || (Date.now() + (state.timeLimit + state.themes.length) * 1000);
+        state.deadline = Math.min(cap, state.deadline + deltaSec * 1000);
         showTimeDelta("timer-wrap", "timer-num", deltaSec);
         paintTimer(Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)));
       }
@@ -1543,6 +1577,13 @@
       function skippedCount() {
         return state.fieldSkipped.filter(Boolean).length;
       }
+      function validCount() {
+        var n = 0;
+        state.themes.forEach(function (_, ti) {
+          if (startsWithLetter(answerValue(ti))) n++;
+        });
+        return n;
+      }
       function updateStopButton() {
         var btn = $("stop-btn");
         var filled = filledCount();
@@ -1551,8 +1592,10 @@
         btn.classList.toggle("confirm", state.stopArmed);
         if (state.stopArmed) {
           btn.innerHTML = "Parar assim?<small>Faltam " + (total - filled - skipped) + " · toque de novo</small>";
+        } else if (validCount() === total) {
+          btn.innerHTML = "STOP!<small>Tudo certo · +5!</small>";
         } else if (filled === total) {
-          btn.innerHTML = "STOP!<small>Tudo pronto · +5!</small>";
+          btn.innerHTML = "STOP!<small>Confira a letra · sem +5</small>";
         } else if (filled + skipped === total) {
           btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · " + skipped + (skipped === 1 ? " pulado" : " pulados") + "</small>";
         } else if (state.timeBonusRule) {
@@ -1568,7 +1611,9 @@
       }
       function startTimer() {
         stopTimer();
-        state.deadline = Date.now() + state.timeLimit * 1000;
+        state.turnStartedAt = Date.now();
+        state.deadline = state.turnStartedAt + state.timeLimit * 1000;
+        state.maxDeadline = state.turnStartedAt + (state.timeLimit + state.themes.length) * 1000;
         state.lastTickSec = -1;
         paintTimer(state.timeLimit);
         state.timerId = setInterval(function () {
@@ -1612,26 +1657,27 @@
         if (state.turnFinished) return;
         state.turnFinished = true;
         stopTimer();
-        var allFilled = true;
+        // Bônus STOP só com TODOS os campos válidos da letra
+        var allValid = true;
         state.themes.forEach(function (_, ti) {
           var v = answerValue(ti);
           state.answers[state.turn][ti] = v;
           if (state.skippedAnswers[state.turn]) {
             state.skippedAnswers[state.turn][ti] = !!state.fieldSkipped[ti];
           }
-          if (!v) allFilled = false;
+          if (!startsWithLetter(v)) allValid = false;
         });
         var timeLeft = state.deadline - Date.now();
-        state.bonuses[state.turn] = (pressedStop && allFilled && timeLeft > 0) ? 5 : 0;
+        state.bonuses[state.turn] = (pressedStop && allValid && timeLeft > 0) ? 5 : 0;
         sndStop(); sndApplause();
         var who = state.players[state.turn].name;
         $("stop-overlay-sub").textContent = pressedStop
-          ? (allFilled
-              ? who + " completou tudo! +5!"
+          ? (allValid
+              ? who + " completou tudo certo! +5!"
               : who + " apertou STOP!")
           : "Acabou o tempo de " + who + "!";
         speak(pressedStop
-          ? (allFilled ? "STOP! Completou tudo! Mais cinco!" : "STOP! Parou tudo!")
+          ? (allValid ? "STOP! Completou tudo certo! Mais cinco!" : "STOP! Parou tudo!")
           : "Acabou o tempo! Solta o celular!", { force: true });
         $("stop-overlay").classList.add("show");
         setTimeout(function () {
@@ -1684,6 +1730,8 @@
       }
 
       function prepareReveal() {
+        state.roundScored = false;
+        $("reveal-next").disabled = false;
         $("reveal-round-tag").textContent = roundTag() + " · Letra " + state.letter;
         $("reveal-title").textContent = "Conferindo · " + state.letter;
         renderReveal();
@@ -1763,6 +1811,9 @@
       }
 
       $("reveal-next").addEventListener("click", function () {
+        if (state.roundScored) return;
+        state.roundScored = true;
+        $("reveal-next").disabled = true;
         var result = computeScores();
         state.players.forEach(function (p, pi) { p.score += result.totals[pi]; });
         var max = Math.max.apply(null, result.totals);
@@ -1811,8 +1862,10 @@
 
         $("final-list").innerHTML = ranked.map(function (p, i) {
           var pct = top > 0 ? Math.round(p.score / top * 100) : 0;
-          return '<div class="final-row' + (i === 0 ? " first" : "") + '">' +
-            '<span class="pos">' + (i + 1) + "º</span>" +
+          // empatados dividem a mesma posição
+          var pos = 1 + ranked.filter(function (q) { return q.score > p.score; }).length;
+          return '<div class="final-row' + (pos === 1 ? " first" : "") + '">' +
+            '<span class="pos">' + pos + "º</span>" +
             '<span class="avatar" style="background:' + p.color + ';width:46px;height:46px">' + esc(initial(p.name)) + "</span>" +
             '<span class="final-main"><span class="final-name">' + esc(p.name) + "</span>" +
             '<span class="final-bar"><i style="width:' + pct + "%;background:" + p.color + '"></i></span>' +
@@ -1842,6 +1895,7 @@
             "<span>Rodada " + h.round + " — <b>" + esc(h.winnerName) + "</b> levou<br>" + detail + "</span></div>";
         }).join("");
 
+        $("play-again").disabled = false;
         hostSay("say-final", champions.length === 1
           ? "Campeão da noite: " + champions[0].name + "! Plateia de pé!"
           : "Empate! " + champNames + " dividem o troféu!",
@@ -1853,6 +1907,8 @@
         launchConfetti();
       }
       $("play-again").addEventListener("click", function () {
+        if ($("play-again").disabled) return;
+        $("play-again").disabled = true;
         state.players.forEach(function (p) { p.score = 0; });
         state.round = 1;
         state.usedLetters = [];
@@ -1938,13 +1994,20 @@
                themeMode,themesPerRound,hardLetters,timeBonusRule,
                themes,randomBank,paperThemes}}
               -> {ok, code, playerId, state}
-         POST {action:"join", code, name} -> {ok, playerId, state}
+         POST {action:"join", code, name, playerId?} -> {ok, playerId, state}
+              (com playerId de uma sessão guardada, reconecta o MESMO
+              jogador, sem criar duplicado)
+         POST {action:"leave", code, playerId}   (sai da sala)
+         POST {action:"rematch", code, playerId} (só o anfitrião, na
+              tela final: zera placar e volta a sala pro lobby)
          GET  ?action=state&code=XXXX&playerId=ID -> {ok, state}
          POST {action:"start", code, playerId}   (só o anfitrião;
               servidor sorteia letra/temas, grava startAt, deadline
               geral e players[].deadline individual de cada jogador)
          POST {action:"progress", code, playerId, themeIdx,
-               kind:"filled"|"skipped"}
+               kind:"filled"|"skipped", answer}
+              (answer = palavra digitada, pro servidor conferir a letra
+              antes de dar o +1s)
               (Tempo maluco, só se settings.timeBonusRule ligado:
               servidor ajusta SÓ o deadline daquele jogador —
               filled +1s uma vez por campo, skipped -2s e o campo
@@ -1959,8 +2022,9 @@
          POST {action:"next", code, playerId}    (só o anfitrião;
               soma os pontos da rodada e avança ou encerra)
          state = {code, phase:"lobby|playing|closing|reveal|final",
-                  round, roundsTotal, letter, themes, deadline,
-                  timeBonusRule, serverNow, hostId, maxPossible,
+                  round, roundsTotal, letter, themes, deadline, startAt,
+                  timeLimit, timeBonusRule, serverNow, hostId, maxPossible,
+                  stopById, stopByName, closingDeadline,
                   invalid:{},
                   players:[{id,name,score,submitted,answers,skipped,
                             bonus,deadline}],
@@ -1977,12 +2041,89 @@
       var POLL_MS = 1500;
 
       var online = {
-        code: "", playerId: "", isHost: false, state: null,
+        code: "", playerId: "", name: "", isHost: false, state: null,
         pollId: null, timerId: null, submittedRound: 0,
         renderedKey: "", serverOffset: 0, busy: false,
         fieldEarned: {}, fieldSkipped: {}, ending: false,
-        myDeadline: 0, serverDeadlineSeen: 0, totalMs: 0, lastTickSec: -1, submittedSig: ""
+        myDeadline: 0, serverDeadlineSeen: 0, totalMs: 0, lastTickSec: -1, submittedSig: "",
+        // respostas capturadas a cada digitação: a fonte do envio é
+        // este estado, nunca só os inputs (que podem ser remontados)
+        myAnswers: [], playRound: 0, submittingRound: 0, lateSubmitRound: 0,
+        stopArmed: false, lastServerNow: 0, pollInFlightSince: 0,
+        announced: {}, gameSeq: 0, prevPhase: "", prevRound: 0,
+        closingRound: 0, closingDeadline: 0, maxDeadline: 0
       };
+      var SESSION_KEY = "adedonha-online-session";
+      function saveOnlineSession() {
+        try {
+          if (online.code && online.playerId) {
+            window.localStorage.setItem(SESSION_KEY, JSON.stringify({
+              code: online.code, playerId: online.playerId, name: online.name || ""
+            }));
+          }
+        } catch (e) { /* sem armazenamento, segue sem reconexão */ }
+      }
+      function loadOnlineSession() {
+        try {
+          var raw = window.localStorage.getItem(SESSION_KEY);
+          if (!raw) return null;
+          var s = JSON.parse(raw);
+          return (s && s.code && s.playerId) ? s : null;
+        } catch (e) { return null; }
+      }
+      function clearOnlineSession() {
+        try { window.localStorage.removeItem(SESSION_KEY); } catch (e) { /* ok */ }
+        var box = $("online-resume");
+        if (box) box.hidden = true;
+      }
+      function announceOnce(key, bubbleId, text, opts) {
+        opts = opts || {};
+        if (online.announced[key]) {
+          hostSay(bubbleId, text, { silent: true });
+          return;
+        }
+        online.announced[key] = true;
+        hostSay(bubbleId, text, opts);
+      }
+      function captureOnlineAnswersFromDom() {
+        var st = online.state;
+        if (!st || !st.themes) return;
+        st.themes.forEach(function (_, ti) {
+          var input = $("online-answer-" + ti);
+          if (input && input.value.trim()) online.myAnswers[ti] = input.value;
+          else if (input && online.playRound === st.round &&
+                   document.activeElement === input) {
+            online.myAnswers[ti] = input.value;
+          }
+        });
+      }
+      function onlinePlayerSkipped(pl, ti) {
+        if (!pl) return false;
+        if (pl.skipped && pl.skipped[ti]) return true;
+        var prog = pl.progress;
+        if (prog) {
+          var cell = prog[ti];
+          if (cell === "skipped" || (cell && cell.kind === "skipped")) return true;
+          if (prog.skipped && (prog.skipped[ti] === true ||
+              (prog.skipped.indexOf && prog.skipped.indexOf(ti) !== -1))) return true;
+        }
+        if (pl.id === online.playerId && online.fieldSkipped[ti] &&
+            online.state && online.playRound === online.state.round) return true;
+        return false;
+      }
+      function onlineTimeLimit(st) {
+        if (st && st.timeLimit) return st.timeLimit;
+        if (st && st.settings && st.settings.timeLimit) return st.settings.timeLimit;
+        return state.timeLimit;
+      }
+      function onlineClosingDeadline(st) {
+        return st.closingDeadline || st.closeDeadline || st.closingEndsAt ||
+          st.stopDeadline || 0;
+      }
+      function onlineStopperName(st) {
+        return st.stopByName || (st.stopById &&
+          (st.players.filter(function (p) { return p.id === st.stopById; })[0] || {}).name) || "";
+      }
       function onlineTimeBonus(st) {
         if (st && typeof st.timeBonusRule === "boolean") return st.timeBonusRule;
         if (st && st.settings && typeof st.settings.timeBonusRule === "boolean") {
@@ -1995,13 +2136,31 @@
         return (me && me.deadline) || st.deadline || 0;
       }
 
+      function themesValidForStart() {
+        if (state.themeMode !== "escolho") return true;
+        var n = selectedThemeList().length;
+        return n >= 3 && n <= 12;
+      }
+      function refreshOnlineResume() {
+        var box = $("online-resume");
+        if (!box) return;
+        var s = SYNC_URL ? loadOnlineSession() : null;
+        if (!s || online.code) { box.hidden = true; return; }
+        box.hidden = false;
+        $("online-resume-text").innerHTML = "Você estava na sala <b>" + esc(s.code) + "</b>" +
+          (s.name ? " como <b>" + esc(s.name) + "</b>" : "") + ". Quer continuar de onde parou?";
+        $("online-resume-btn").textContent = "Continuar na sala " + s.code;
+        if (s.name) $("online-name").value = s.name;
+        $("online-code").value = s.code;
+      }
       function onlineBanner() {
         var banner = $("online-banner");
         if (SYNC_URL) {
           banner.className = "online-banner connected";
           banner.innerHTML = "<b>Online ligado!</b> Sala pra até 8 jogadores. Crie ou entre com código.";
-          $("online-create").disabled = false;
+          $("online-create").disabled = !themesValidForStart();
           $("online-join").disabled = false;
+          refreshOnlineResume();
         } else {
           banner.className = "online-banner";
           banner.innerHTML = "<b>Online aguardando conexão.</b> Use <b>Mesmo celular</b> por enquanto.";
@@ -2052,60 +2211,149 @@
           paperThemes: PAPER_THEMES.slice(), randomBank: RANDOM_BANK.slice()
         };
       }
-      function enterOnlineRoom(code, playerId, isHost, initialState) {
+      function enterOnlineRoom(code, playerId, isHost, initialState, name) {
         online.code = code; online.playerId = playerId; online.isHost = isHost;
+        online.name = name || online.name || $("online-name").value.trim() || "";
         online.submittedRound = 0; online.renderedKey = "";
+        online.myAnswers = []; online.playRound = 0; online.submittingRound = 0;
+        online.lateSubmitRound = 0; online.stopArmed = false;
+        online.lastServerNow = 0; online.announced = {}; online.gameSeq = 0;
+        online.prevPhase = ""; online.prevRound = 0;
+        online.closingRound = 0; online.closingDeadline = 0;
+        saveOnlineSession();
+        var resumeBox = $("online-resume");
+        if (resumeBox) resumeBox.hidden = true;
         showScreen("screen-online");
         if (initialState) applyOnlineState(initialState);
         startPolling();
       }
+      function serverBusy(res) {
+        if (!res) return false;
+        if (res.busy) return true;
+        var msg = String(res.error || res.message || res.code || "");
+        return /ocupad|busy|lock|tente novamente|tenta de novo|try again|em uso/i.test(msg);
+      }
       $("online-create").addEventListener("click", function () {
         if (!SYNC_URL || online.busy) return;
+        if (!themesValidForStart()) {
+          onlineStatus("Escolha de 3 a 12 temas antes de criar a sala.", true);
+          return;
+        }
         var name = $("online-name").value.trim() || "Jogador 1";
         online.busy = true; onlineStatus("Criando a sala…");
-        syncFetch({ action: "create", name: name, settings: currentSettings() })
-          .then(function (res) {
-            online.busy = false;
-            if (!res.ok) { onlineStatus(res.error || "Não deu. Tenta de novo.", true); return; }
-            onlineStatus("");
-            enterOnlineRoom(res.code, res.playerId, true, res.state);
-          })
-          .catch(function () {
-            online.busy = false;
-            onlineStatus("Sem conexão. Confere a internet.", true);
-          });
+        var attempt = 0;
+        (function tryCreate() {
+          attempt++;
+          syncFetch({ action: "create", name: name, settings: currentSettings() })
+            .then(function (res) {
+              if (!res.ok && serverBusy(res) && attempt <= 2) {
+                onlineStatus("Servidor ocupado… tentando de novo (" + attempt + " de 2)…");
+                setTimeout(tryCreate, attempt * 900);
+                return;
+              }
+              online.busy = false;
+              if (!res.ok) { onlineStatus(res.error || "Não deu. Tenta de novo.", true); return; }
+              onlineStatus("");
+              enterOnlineRoom(res.code, res.playerId, true, res.state, name);
+            })
+            .catch(function () {
+              online.busy = false;
+              onlineStatus("Sem conexão. Confere a internet.", true);
+            });
+        })();
       });
+      function joinOnlineRoom(code, name, resumePlayerId) {
+        online.busy = true;
+        onlineStatus(resumePlayerId ? "Reconectando na sala " + code + "…" :
+          "Entrando na sala " + code + "…");
+        var payload = { action: "join", code: code, name: name };
+        if (resumePlayerId) payload.playerId = resumePlayerId;
+        return syncFetch(payload).then(function (res) {
+          online.busy = false;
+          if (!res.ok) {
+            onlineStatus(res.error || "Sala não encontrada.", true);
+            return false;
+          }
+          onlineStatus("");
+          enterOnlineRoom(code, res.playerId || resumePlayerId, false, res.state, name);
+          return true;
+        }).catch(function () {
+          online.busy = false;
+          onlineStatus("Sem conexão com o servidor da sala. Confira a internet e tente de novo.", true);
+          return false;
+        });
+      }
       $("online-join").addEventListener("click", function () {
         if (!SYNC_URL || online.busy) return;
         var name = $("online-name").value.trim() || "Jogador";
         var code = $("online-code").value.trim().toUpperCase();
         if (!code) { onlineStatus("Digita o código.", true); return; }
-        online.busy = true; onlineStatus("Entrando na sala " + code + "…");
-        syncFetch({ action: "join", code: code, name: name })
-          .then(function (res) {
-            online.busy = false;
-            if (!res.ok) { onlineStatus(res.error || "Sala não encontrada.", true); return; }
+        // se o código é o da sessão guardada, reconecta o mesmo jogador
+        var saved = loadOnlineSession();
+        joinOnlineRoom(code, name, saved && saved.code === code ? saved.playerId : "");
+      });
+      $("online-code").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); $("online-join").click(); }
+      });
+      $("online-resume-btn").addEventListener("click", function () {
+        var saved = loadOnlineSession();
+        if (!SYNC_URL || !saved || online.busy) return;
+        var name = saved.name || $("online-name").value.trim() || "Jogador";
+        online.busy = true;
+        onlineStatus("Reconectando na sala " + saved.code + "…");
+        // primeiro tenta só buscar o estado com o mesmo playerId:
+        // se o jogador ainda está na sala, entra sem duplicar ninguém
+        online.code = saved.code; online.playerId = saved.playerId;
+        syncState().then(function (res) {
+          var stillThere = res.ok && res.state && (res.state.players || [])
+            .some(function (pl) { return pl.id === saved.playerId; });
+          online.code = ""; online.playerId = "";
+          online.busy = false;
+          if (stillThere) {
             onlineStatus("");
-            enterOnlineRoom(code, res.playerId, false, res.state);
-          })
-          .catch(function () {
-            online.busy = false;
-            onlineStatus("Sem conexão com o servidor da sala. Confira a internet e tente de novo.", true);
-          });
+            enterOnlineRoom(saved.code, saved.playerId,
+              res.state.hostId === saved.playerId, res.state, name);
+          } else {
+            joinOnlineRoom(saved.code, name, saved.playerId);
+          }
+        }).catch(function () {
+          online.code = ""; online.playerId = "";
+          online.busy = false;
+          joinOnlineRoom(saved.code, name, saved.playerId);
+        });
+      });
+      $("online-resume-forget").addEventListener("click", function () {
+        clearOnlineSession();
+        onlineStatus("");
       });
       $("online-quit").addEventListener("click", function () {
         stopSpeaking();
+        var code = online.code, playerId = online.playerId;
         stopPolling();
+        clearOnlineSession();
         online.code = ""; online.playerId = ""; online.state = null;
+        online.myAnswers = []; online.playRound = 0; online.submittedRound = 0;
+        online.renderedKey = ""; online.prevPhase = "";
         showScreen("screen-setup");
+        onlineBanner();
+        if (SYNC_URL && code && playerId) {
+          syncFetch({ action: "leave", code: code, playerId: playerId })
+            .catch(function () { /* já saímos da tela; servidor limpa depois */ });
+        }
       });
 
       function startPolling() {
         stopPolling();
         online.pollId = setInterval(function () {
+          // uma busca por vez (com folga pra não travar se uma demorar)
+          if (online.pollInFlightSince &&
+              Date.now() - online.pollInFlightSince < 6000) return;
+          online.pollInFlightSince = Date.now();
           syncState().then(function (res) {
+            online.pollInFlightSince = 0;
             if (res.ok && res.state) applyOnlineState(res.state);
           }).catch(function () {
+            online.pollInFlightSince = 0;
             hostSay("say-online", "Sinal caiu… reconectando!", { silent: true });
           });
         }, POLL_MS);
@@ -2116,9 +2364,29 @@
       }
 
       function applyOnlineState(st) {
+        if (!st || !st.players) return;
+        // estado antigo fora de ordem não volta no tempo
+        if (st.serverNow) {
+          if (online.lastServerNow && st.serverNow < online.lastServerNow) return;
+          online.lastServerNow = Math.max(online.lastServerNow, st.serverNow);
+          online.serverOffset = st.serverNow - Date.now();
+        }
+        var prevPhase = online.prevPhase;
+        if (prevPhase === "final" && st.phase === "lobby") {
+          // revanche: nova partida na mesma sala
+          online.gameSeq++;
+          online.submittedRound = 0; online.myAnswers = []; online.playRound = 0;
+          online.fieldEarned = {}; online.fieldSkipped = {}; online.stopArmed = false;
+          online.closingRound = 0; online.closingDeadline = 0;
+        }
+        if (st.phase === "lobby" && prevPhase && prevPhase !== "lobby" &&
+            prevPhase !== "final") {
+          online.submittedRound = 0; online.myAnswers = []; online.playRound = 0;
+        }
+        online.prevPhase = st.phase;
+        online.prevRound = st.round;
         online.state = st;
         if (st.hostId) online.isHost = st.hostId === online.playerId;
-        if (st.serverNow) online.serverOffset = st.serverNow - Date.now();
         $("online-round-tag").textContent = "Sala " + st.code + " · Rodada " +
           Math.min(st.round, st.roundsTotal) + " de " + st.roundsTotal;
         var max = Math.max.apply(null, st.players.map(function (p) { return p.score; }).concat([0]));
@@ -2135,12 +2403,14 @@
               '</span><span class="pts">' + p.score + "</span></div>";
           }).join("");
 
-        var key = st.phase + "-" + st.round + "-" + (st.letter || "") + "-" +
+        var key = st.phase + "-" + online.gameSeq + "-" + st.round + "-" + (st.letter || "") + "-" +
           st.players.map(function (p) { return p.id + (p.submitted ? "1" : "0"); }).join(",") + "-" +
           JSON.stringify(st.invalid || {});
         if (st.phase === "playing" || st.phase === "closing") {
           var srvDeadline = onlineMyServerDeadline(st);
-          if (online.renderedKey !== "play-" + st.round) {
+          var formMissing = !$("online-stop");
+          if (online.renderedKey !== "play-" + online.gameSeq + "-" + st.round || formMissing) {
+            captureOnlineAnswersFromDom();
             online.myDeadline = srvDeadline;
             online.serverDeadlineSeen = srvDeadline;
             renderOnlinePlay(st);
@@ -2151,13 +2421,25 @@
           }
           // deadline igual ao já visto: mantém o ajuste otimista local
           paintOnlineSubmitted(st);
-          if (st.phase === "closing" && online.submittedRound !== st.round) {
-            var stopper = st.stopByName || (st.stopById &&
-              (st.players.filter(function (p) { return p.id === st.stopById; })[0] || {}).name);
-            hostSay("say-online", (stopper ? "STOP de " + stopper : "STOP") + "! Enviando…",
-              { force: true, speakText: (stopper ? "STOP de " + stopper : "STOP") + "! Enviando!" });
-            submitOnline(false);
-          } else if (online.submittedRound === st.round) {
+          var meNow = st.players.filter(function (p) { return p.id === online.playerId; })[0];
+          if (meNow && meNow.submitted) online.submittedRound = st.round;
+          if (st.phase === "closing") {
+            paintClosingNote(st);
+            if (online.submittedRound !== st.round && !online.submittingRound) {
+              var closeAt = onlineClosingDeadline(st);
+              var nowServer = Date.now() + online.serverOffset;
+              if (!closeAt || closeAt - nowServer <= 700) {
+                // janela fechou (ou servidor não mandou o prazo): envia já,
+                // com as respostas capturadas — nunca lista vazia
+                submitOnline(false);
+              }
+              // senão: continua jogando até a janela fechar; o relógio
+              // da tela envia sozinho no fim da contagem
+            }
+          } else {
+            paintClosingNote(st);
+          }
+          if (online.submittedRound === st.round) {
             lockOnlineForm();
             var faltam = st.players.length - onlineSubmittedCount(st);
             hostSay("say-online", faltam > 0
@@ -2167,11 +2449,51 @@
           return;
         }
         if (key === online.renderedKey) return;
+        // antes de trocar de tela, guarda o que foi digitado e, se a
+        // conferência chegou sem envio meu, envia uma vez mesmo assim
+        captureOnlineAnswersFromDom();
+        var needsLateSubmit = (st.phase === "reveal" || st.phase === "final") &&
+          online.playRound === st.round &&
+          online.submittedRound !== st.round &&
+          online.submittingRound !== st.round &&
+          online.lateSubmitRound !== st.round;
         online.renderedKey = key;
         if (online.timerId) { clearInterval(online.timerId); online.timerId = null; }
         if (st.phase === "lobby") renderOnlineLobby(st);
         else if (st.phase === "reveal") renderOnlineReveal(st);
         else if (st.phase === "final") renderOnlineFinal(st);
+        if (needsLateSubmit) {
+          online.lateSubmitRound = st.round;
+          submitOnline(false, true);
+        }
+      }
+      function paintClosingNote(st) {
+        var note = $("online-closing-note");
+        if (!note) return;
+        if (!st || st.phase !== "closing") { note.hidden = true; note.innerHTML = ""; return; }
+        var stopper = onlineStopperName(st);
+        var closeAt = onlineClosingDeadline(st);
+        var nowServer = Date.now() + online.serverOffset;
+        var secs = closeAt ? Math.max(0, Math.ceil((closeAt - nowServer) / 1000)) : null;
+        note.hidden = false;
+        note.innerHTML = "STOP" + (stopper ? " de <b>" + esc(stopper) + "</b>" : "") + "! " +
+          (online.submittedRound === st.round || online.submittingRound === st.round
+            ? "Você já enviou. " + (secs !== null
+                ? 'Fechando em <span class="closing-count">' + secs + "s</span>…"
+                : "Fechando a rodada…")
+            : (secs !== null
+                ? 'Fechando em <span class="closing-count">' + secs + "s</span> — completa rápido, envia sozinho!"
+                : "Enviando o que você escreveu…"));
+        if (online.closingRound !== st.round) {
+          online.closingRound = st.round;
+          sndStop(); sndApplause();
+          announceOnce("closing-" + online.gameSeq + "-" + st.round, "say-online",
+            (stopper ? "STOP de " + stopper : "STOP") + "! " +
+              (secs !== null ? "Fechando em " + secs + "s!" : "Enviando…"),
+            { force: true, speakText: (stopper ? "STOP de " + stopper : "STOP") + "!" +
+              (secs !== null ? " Fechando em " + secs + " segundos!" : "") });
+        }
+        updateOnlineStopButton();
       }
 
       function joinNames(names) {
@@ -2215,9 +2537,10 @@
               (sent ? "✓ enviado" : "… jogando") + "</span></span>";
           }).join("") + "</div>";
       }
-      function lockOnlineForm() {
+      function lockOnlineForm(sending) {
         var st = online.state;
         if (!st) return;
+        captureOnlineAnswersFromDom();
         st.themes.forEach(function (_, ti) {
           var input = $("online-answer-" + ti);
           if (input) input.disabled = true;
@@ -2227,7 +2550,10 @@
         var btn = $("online-stop");
         if (btn) {
           btn.disabled = true;
-          btn.innerHTML = "Enviado!<small>Esperando a galera terminar…</small>";
+          btn.classList.remove("confirm");
+          btn.innerHTML = sending
+            ? "Enviando…<small>Segura aí, plateia!</small>"
+            : "Enviado!<small>Esperando a galera terminar…</small>";
         }
       }
       function unlockOnlineForm() {
@@ -2248,7 +2574,7 @@
       function renderOnlineLobby(st) {
         var n = st.players.length;
         var full = n >= 8;
-        hostSay("say-online", n < 2
+        announceOnce("lobby-" + online.gameSeq + "-" + st.round, "say-online", n < 2
           ? "Sala criada! Passa o código pra galera — cabem até 8!"
           : n + " no palco!" + (full ? " Sala cheia!" : "") + " " +
             (online.isHost ? "Bora sortear?" : "Esperando o anfitrião…"));
@@ -2309,7 +2635,9 @@
 
       function onlineAnswerValue(ti) {
         var input = $("online-answer-" + ti);
-        return input ? input.value.trim() : "";
+        var dom = input ? input.value.trim() : "";
+        // o estado capturado manda: input remontado em branco não apaga
+        return dom || String(online.myAnswers[ti] || "").trim();
       }
       function onlineStartsWithLetter(value) {
         var n = normalize(value);
@@ -2319,7 +2647,8 @@
       function sendOnlineProgress(ti, kind) {
         if (!onlineTimeBonus(online.state)) return;
         syncFetch({ action: "progress", code: online.code, playerId: online.playerId,
-                    themeIdx: ti, kind: kind })
+                    themeIdx: ti, kind: kind,
+                    answer: kind === "filled" ? onlineAnswerValue(ti) : "" })
           .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
           .catch(function () { /* ajuste otimista local segue valendo */ });
       }
@@ -2337,7 +2666,9 @@
         return remaining;
       }
       function adjustOnlineDeadline(deltaSec) {
-        online.myDeadline += deltaSec * 1000;
+        // mesmo teto do modo local: tempo da rodada + 1s por tema
+        var cap = online.maxDeadline || Infinity;
+        online.myDeadline = Math.min(cap, online.myDeadline + deltaSec * 1000);
         online.totalMs = Math.max(1000, online.totalMs + deltaSec * 1000);
         showTimeDelta("online-timer-wrap", "online-timer", deltaSec);
         paintOnlineTimer();
@@ -2345,14 +2676,24 @@
       function updateOnlineStopButton() {
         var btn = $("online-stop"), st = online.state;
         if (!btn || !st) return;
-        var filled = 0, skipped = 0;
+        if (online.submittedRound === st.round || online.submittingRound === st.round) return;
+        var filled = 0, skipped = 0, valid = 0;
         st.themes.forEach(function (_, ti) {
           if (onlineAnswerValue(ti)) filled++;
+          if (onlineStartsWithLetter(onlineAnswerValue(ti))) valid++;
           if (online.fieldSkipped[ti]) skipped++;
         });
         var total = st.themes.length;
-        if (filled === total) {
-          btn.innerHTML = "STOP!<small>Tudo pronto · +5 · encerra pra todo mundo</small>";
+        btn.classList.toggle("confirm", online.stopArmed);
+        if (st.phase === "closing") {
+          btn.innerHTML = "Enviar agora!<small>Ou espera fechar · envia sozinho</small>";
+        } else if (online.stopArmed) {
+          btn.innerHTML = "Parar assim?<small>Faltam " + (total - filled - skipped) +
+            " · toque de novo pra encerrar pra todo mundo</small>";
+        } else if (valid === total) {
+          btn.innerHTML = "STOP!<small>Tudo certo · +5 · encerra pra todo mundo</small>";
+        } else if (filled === total) {
+          btn.innerHTML = "STOP!<small>Confira a letra · sem +5 · encerra pra todo mundo</small>";
         } else if (filled + skipped === total) {
           btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · " + skipped +
             (skipped === 1 ? " pulado" : " pulados") + " · encerra pra todo mundo</small>";
@@ -2360,11 +2701,14 @@
           btn.innerHTML = "STOP!<small>" + filled + "/" + total +
             " · certo +1s · pular −2s · encerra pra todo mundo</small>";
         } else {
-          btn.innerHTML = "STOP!<small>Encerra pra todo mundo</small>";
+          btn.innerHTML = "STOP!<small>" + filled + "/" + total + " · encerra pra todo mundo</small>";
         }
       }
       function updateOnlineAnswerState(ti) {
         var st = online.state;
+        var inputEl = $("online-answer-" + ti);
+        if (inputEl) online.myAnswers[ti] = inputEl.value;
+        online.stopArmed = false;
         var value = onlineAnswerValue(ti);
         var card = $("online-answer-card-" + ti);
         var status = $("online-answer-status-" + ti);
@@ -2408,6 +2752,8 @@
             online.fieldEarned[ti] || onlineAnswerValue(ti) || online.ending ||
             online.submittedRound === st.round) return;
         online.fieldSkipped[ti] = true;
+        online.myAnswers[ti] = "";
+        online.stopArmed = false;
         var input = $("online-answer-" + ti);
         input.value = "";
         input.disabled = true;
@@ -2443,15 +2789,32 @@
         }
       }
       function renderOnlinePlay(st) {
-        online.renderedKey = "play-" + st.round;
+        var sameRound = online.playRound === st.round;
+        if (!sameRound) {
+          online.myAnswers = st.themes.map(function () { return ""; });
+          online.fieldEarned = {};
+          online.fieldSkipped = {};
+          online.stopArmed = false;
+          online.closingRound = 0;
+          online.ending = false;
+        }
+        // mesma rodada remontada: respostas, pulados e +1s já ganhos ficam
+        online.playRound = st.round;
+        online.renderedKey = "play-" + online.gameSeq + "-" + st.round;
         online.submittedSig = "";
-        online.fieldEarned = {};
-        online.fieldSkipped = {};
-        online.ending = false;
         online.lastTickSec = -1;
         var bonus = onlineTimeBonus(st);
+        var limit = onlineTimeLimit(st);
+        var startAt = st.startAt || (online.myDeadline - limit * 1000);
+        online.maxDeadline = startAt + (limit + st.themes.length) * 1000;
         var me = st.players.filter(function (p) { return p.id === online.playerId; })[0];
-        hostSay("say-online", "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter +
+        if (me) {
+          st.themes.forEach(function (_, ti) {
+            if (onlinePlayerSkipped(me, ti)) online.fieldSkipped[ti] = true;
+          });
+        }
+        announceOnce("play-" + online.gameSeq + "-" + st.round, "say-online",
+          "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter +
             (bonus ? ". Certo +1s, pular −2s!" : ". STOP encerra pra todo mundo!"),
           { speakText: "Valendo" + (me ? ", " + me.name : "") + "! Letra " + st.letter + "." +
             (bonus ? " Campo certo ganha um segundo. Pular perde dois." : "") +
@@ -2463,17 +2826,20 @@
           '<div class="submitted-summary" id="online-submitted-summary" aria-live="polite"></div></div>' +
           '<div class="timer-wrap" id="online-timer-wrap"><div class="timer-num" id="online-timer">--</div></div></div>' +
           '<div class="timer-bar"><div class="timer-fill" id="online-timer-fill"></div></div></div>' +
+          '<div class="closing-note" id="online-closing-note" role="alert" hidden></div>' +
           '<div class="submitted-strip" id="online-submitted"></div>' +
           '<form id="online-answers" autocomplete="off">';
         st.themes.forEach(function (theme, ti) {
+          var saved = online.fieldSkipped[ti] ? "" : String(online.myAnswers[ti] || "");
           html += '<div class="answer-card" id="online-answer-card-' + ti + '">' +
             '<label for="online-answer-' + ti + '"><span>' +
             esc(themeLabel(theme)) + " com " + esc(st.letter) + '</span>' +
             '<span class="status" id="online-answer-status-' + ti + '"></span></label>' +
             '<div class="answer-row">' +
             '<input id="online-answer-' + ti + '" type="text" maxlength="40" autocapitalize="words" ' +
-            'autocomplete="off" autocorrect="off" placeholder="' + esc(themeLabel(theme)) +
-            " com " + esc(st.letter) + '…" />' +
+            'autocomplete="off" autocorrect="off" value="' + esc(saved) + '" placeholder="' +
+            (online.fieldSkipped[ti] ? "Pulado" : esc(themeLabel(theme)) +
+            " com " + esc(st.letter) + "…") + '" />' +
             (bonus ? '<button type="button" class="skip-btn" id="online-skip-' + ti +
               '" aria-label="Pular ' + esc(themeLabel(theme)) +
               ' e perder 2 segundos">Pular −2s</button>' : "") +
@@ -2484,6 +2850,7 @@
         $("online-body").innerHTML = html;
         st.themes.forEach(function (_, ti) {
           var input = $("online-answer-" + ti);
+          if (online.fieldSkipped[ti]) input.disabled = true;
           input.addEventListener("input", function () { updateOnlineAnswerState(ti); });
           input.addEventListener("keydown", function (e) {
             if (e.key === "Enter") {
@@ -2494,15 +2861,36 @@
           });
           var skipBtn = $("online-skip-" + ti);
           if (skipBtn) skipBtn.addEventListener("click", function () { skipOnlineField(ti); });
+          // repinta estado sem ganhar +1s de novo (fieldEarned preservado);
+          // campo restaurado já válido marca earned sem ajustar o relógio
+          if (onlineAnswerValue(ti) && onlineStartsWithLetter(onlineAnswerValue(ti))) {
+            online.fieldEarned[ti] = true;
+          }
+          updateOnlineAnswerState(ti);
         });
+        online.stopArmed = false;
         $("online-stop").addEventListener("click", function () {
-          if (!online.ending) submitOnline(true);
+          var cur = online.state;
+          if (!cur || online.ending || online.submittingRound === cur.round ||
+              online.submittedRound === cur.round) return;
+          if (cur.phase === "closing") { submitOnline(false); return; }
+          var resolved = 0;
+          cur.themes.forEach(function (_, ti) {
+            if (onlineAnswerValue(ti) || online.fieldSkipped[ti]) resolved++;
+          });
+          if (resolved < cur.themes.length && !online.stopArmed) {
+            online.stopArmed = true;
+            sndClick();
+            updateOnlineStopButton();
+            return;
+          }
+          submitOnline(true);
         });
         updateOnlineStopButton();
         paintOnlineSubmitted(st);
+        paintClosingNote(st);
         if (me && me.submitted) { online.submittedRound = st.round; lockOnlineForm(); }
-        online.totalMs = Math.max(1000,
-          online.myDeadline - (st.startAt || online.myDeadline - state.timeLimit * 1000));
+        online.totalMs = Math.max(1000, online.myDeadline - startAt);
         paintOnlineTimer();
         if (online.timerId) clearInterval(online.timerId);
         online.timerId = setInterval(function () {
@@ -2515,35 +2903,85 @@
             online.lastTickSec = remaining;
             sndTick();
           }
-          if (remaining <= 0 && !online.ending && online.submittedRound !== cur.round) {
+          if (cur.phase === "closing") {
+            paintClosingNote(cur);
+            var closeAt = onlineClosingDeadline(cur);
+            if (closeAt && closeAt - (Date.now() + online.serverOffset) <= 700 &&
+                online.submittedRound !== cur.round && !online.submittingRound) {
+              submitOnline(false);
+              return;
+            }
+          }
+          if (remaining <= 0 && !online.ending && online.submittedRound !== cur.round &&
+              !online.submittingRound) {
             submitOnline(false);
           }
         }, 250);
         var first = $("online-answer-0");
-        if (first && online.submittedRound !== st.round) {
+        if (first && online.submittedRound !== st.round && !sameRound) {
           setTimeout(function () { first.focus(); }, 60);
         }
       }
       function collectOnlineAnswers() {
         var st = online.state;
-        return st.themes.map(function (_, ti) { return onlineAnswerValue(ti); });
+        captureOnlineAnswersFromDom();
+        return st.themes.map(function (_, ti) {
+          return online.fieldSkipped[ti] ? "" : onlineAnswerValue(ti);
+        });
       }
-      function submitOnline(stop) {
+      function submitOnline(stop, late) {
         var st = online.state;
-        if (!st || online.submittedRound === st.round) return;
-        online.submittedRound = st.round;
+        if (!st || online.submittedRound === st.round ||
+            online.submittingRound === st.round) return;
+        // captura ANTES de travar/remontar qualquer coisa
+        var answers = collectOnlineAnswers();
+        var skipped = st.themes.map(function (_, ti) { return !!online.fieldSkipped[ti]; });
+        online.submittingRound = st.round;
+        online.stopArmed = false;
         if (stop) { sndStop(); sndApplause(); }
-        lockOnlineForm();
+        if (!late) lockOnlineForm(true);
         paintOnlineSubmitted(st);
         syncFetch({ action: "submit", code: online.code, playerId: online.playerId,
-                    answers: collectOnlineAnswers(),
-                    skipped: st.themes.map(function (_, ti) { return !!online.fieldSkipped[ti]; }),
-                    stop: !!stop })
-          .then(function (res) { if (res.ok && res.state) applyOnlineState(res.state); })
+                    answers: answers, skipped: skipped, stop: !!stop })
+          .then(function (res) {
+            online.submittingRound = 0;
+            if (res.ok) {
+              online.submittedRound = st.round;
+              if (res.state) applyOnlineState(res.state);
+              else if (!late) lockOnlineForm();
+              paintOnlineSubmitted(online.state || st);
+            } else {
+              // não finge "Enviado!": destrava e avisa
+              online.submittedRound = 0;
+              online.ending = false;
+              hostSay("say-online",
+                (res.error || "Não enviou…") + " Confere e tenta de novo!",
+                { silent: true });
+              if (!late && online.state &&
+                  (online.state.phase === "playing" || online.state.phase === "closing")) {
+                unlockOnlineForm();
+              } else if (!late && online.state &&
+                  online.lateSubmitRound !== st.round &&
+                  answers.some(function (a) { return a; })) {
+                online.lateSubmitRound = st.round;
+                submitOnline(false, true);
+              }
+            }
+          })
           .catch(function () {
-            hostSay("say-online", "Não enviou… tenta de novo!", { silent: true });
+            online.submittingRound = 0;
             online.submittedRound = 0;
-            unlockOnlineForm();
+            online.ending = false;
+            hostSay("say-online", "Não enviou… tenta de novo!", { silent: true });
+            if (!late && online.state &&
+                (online.state.phase === "playing" || online.state.phase === "closing")) {
+              unlockOnlineForm();
+            } else if (!late && online.state &&
+                online.lateSubmitRound !== st.round &&
+                answers.some(function (a) { return a; })) {
+              online.lateSubmitRound = st.round;
+              submitOnline(false, true);
+            }
           });
       }
 
@@ -2555,7 +2993,7 @@
         state.letter = st.letter; state.themes = st.themes;
         state.answers = st.players.map(function (p) { return p.answers || st.themes.map(function () { return ""; }); });
         state.skippedAnswers = st.players.map(function (p) {
-          return p.skipped || st.themes.map(function () { return false; });
+          return st.themes.map(function (_, ti) { return onlinePlayerSkipped(p, ti); });
         });
         state.bonuses = st.players.map(function (p) { return p.bonus || 0; });
         state.invalid = st.invalid || {};
@@ -2568,7 +3006,8 @@
         return result;
       }
       function renderOnlineReveal(st) {
-        hostSay("say-online", "Conferindo! Única entre todos 10, repetida 5!");
+        announceOnce("reveal-" + online.gameSeq + "-" + st.round, "say-online",
+          "Conferindo! Única entre todos 10, repetida 5!");
         var result = onlineScores(st);
         var max = Math.max.apply(null, result.totals.concat([0]));
         var order = st.players.map(function (pl, pi) { return pi; })
@@ -2599,10 +3038,10 @@
               '<span class="ans-main"><span class="ans-name">' + esc(pl.name) +
               (pl.id === online.playerId ? " (você)" : "") + "</span><br>" +
               '<span class="' + wordCls + '">' + (raw ? esc(raw)
-                : ((pl.skipped || [])[ti] ? "— pulado" : "— em branco")) + "</span>" +
+                : (onlinePlayerSkipped(pl, ti) ? "— pulado" : "— em branco")) + "</span>" +
               '<div class="ans-reason">' + esc(result.reasons[ti][pi]) + "</div></span>" +
               '<span class="pts-badge p' + pts + '">+' + pts + "</span>";
-            if (raw && !wrongLetter) {
+            if (raw && !wrongLetter && pl.id !== online.playerId) {
               html += '<button type="button" class="vale-btn" data-veto="' + ti + "-" + pi + '" aria-pressed="' +
                 (vetoed ? "true" : "false") + '" aria-label="' +
                 (vetoed ? "Aceitar" : "Vetar") + " a resposta " + esc(raw) + " de " + esc(pl.name) + '">' +
@@ -2646,14 +3085,17 @@
         });
       }
       function renderOnlineFinal(st) {
-        stopPolling();
+        // polling continua: revanche do anfitrião volta todo mundo pro lobby
         var ranked = st.players.map(function (pl, i) { return { p: pl, i: i }; })
           .sort(function (a, b) { return b.p.score - a.p.score || a.i - b.i; });
         var top = ranked.length ? ranked[0].p.score : 0;
         var champions = ranked.filter(function (e) { return e.p.score === top; })
           .map(function (e) { return e.p; });
         var champNames = joinNames(champions.map(function (pl) { return pl.name; }));
-        hostSay("say-online", (champions.length === 1 ? "Campeão: " : "Empate! ") +
+        var finalKey = "final-" + online.gameSeq + "-" + st.round;
+        var firstFinal = !online.announced[finalKey];
+        announceOnce(finalKey, "say-online",
+          (champions.length === 1 ? "Campeão: " : "Empate! ") +
           champNames + "! Plateia de pé!",
           { speakText: (champions.length === 1 ? "Campeão... " : "Empate! ") +
             champNames + ", " + top + " pontos! Plateia de pé!" });
@@ -2701,9 +3143,37 @@
           }).join("") + "</div>";
         }
         html += "</div>";
+        if (online.isHost) {
+          html += '<button type="button" class="big-btn" id="online-rematch">' +
+            "Jogar de novo na mesma sala</button>" +
+            '<p class="online-status center" id="online-rematch-status" aria-live="polite"></p>';
+        } else {
+          html += '<p class="online-status center">Aguardando o anfitrião decidir a revanche…</p>';
+        }
         state.maxPossible = savedMax;
         $("online-body").innerHTML = html;
-        sndFanfare(); sndApplause(); launchConfetti();
+        var rematchBtn = $("online-rematch");
+        if (rematchBtn) rematchBtn.addEventListener("click", function () {
+          rematchBtn.disabled = true;
+          rematchBtn.textContent = "Preparando a revanche…";
+          syncFetch({ action: "rematch", code: online.code, playerId: online.playerId })
+            .then(function (res) {
+              if (res.ok && res.state) { online.renderedKey = ""; applyOnlineState(res.state); }
+              else {
+                rematchBtn.disabled = false;
+                rematchBtn.textContent = "Jogar de novo na mesma sala";
+                var rs = $("online-rematch-status");
+                if (rs) rs.textContent = (res && res.error) || "Não deu. Tenta de novo.";
+              }
+            })
+            .catch(function () {
+              rematchBtn.disabled = false;
+              rematchBtn.textContent = "Jogar de novo na mesma sala";
+              var rs = $("online-rematch-status");
+              if (rs) rs.textContent = "Sem conexão. Tenta de novo.";
+            });
+        });
+        if (firstFinal) { sndFanfare(); sndApplause(); launchConfetti(); }
       }
 
       /* ---------- init ---------- */
@@ -2711,6 +3181,10 @@
       renderThemeChips();
       updateThemeNote();
       updateVoiceButtons();
+      if (SYNC_URL && loadOnlineSession()) {
+        var onlineSegBtn = document.querySelector('#seg-play-mode button[data-value="online"]');
+        if (onlineSegBtn) onlineSegBtn.click();
+      }
     </script>
   </body>
 </html>
